@@ -255,7 +255,7 @@ public sealed class Equation
                 $"Expected no variable but {variable}, found [{string.Join(", ", others)}]. Substitute numbers for the others first.");
     }
 
-    private static string SingleVariable(Expr left, Expr right)
+    internal static string SingleVariable(Expr left, Expr right)
     {
         var variables = new SortedSet<string>(left.GetVariables(), StringComparer.Ordinal);
         variables.UnionWith(right.GetVariables());

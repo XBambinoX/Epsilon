@@ -11,7 +11,8 @@ here.
 **Contents:**
 [Equations](#equations) -
 [Exact solutions](#exact-solutions) -
-[Numeric solutions](#numeric-solutions)
+[Numeric solutions](#numeric-solutions) -
+[Inequalities](#inequalities)
 
 The conditions on solutions are the core's `Condition`, with `Left`, `Comparison` and `Right`,
 and `Comparison` its enum: `Equal`, `NotEqual`, `Less`, `LessOrEqual`, `Greater`,
@@ -97,3 +98,53 @@ The solutions of an equation in one unknown as numbers: `double` over the real n
 | `bool IsComplete` | Whether nothing is `Unsolved`. |
 | `bool IsEmpty` | Whether the equation is known to have no solution. |
 | `string Print()` | `{1.1673039782614187}`, `{}`, `(-inf, inf)` (`C` over the complex numbers), `{...}`. |
+
+## Inequalities
+
+### `Inequality` (sealed class)
+
+An inequality, left < right and the like, to solve for one of its variables.
+
+| Member | Description |
+|---|---|
+| `Inequality(Expr left, Comparison comparison, Expr right)` | The inequality left comparison right: `Less`, `LessOrEqual`, `Greater`, `GreaterOrEqual` or `NotEqual`. Throws `ArgumentException` for `Equal`, an `Equation`. |
+| `Inequality(Condition condition)` | The inequality a condition states, as one on the parameters of a solution. Throws `ArgumentException` for an equality. |
+| `Expr Left` | The left side. |
+| `Comparison Comparison` | How the sides compare. |
+| `Expr Right` | The right side. |
+| `static Inequality Parse(string input, params string[] variableNames)` | Two expressions in the syntax of `ExprParser.Parse` with `<`, `<=`, `>`, `>=` or `!=` between them. Throws `FormatException` without a comparison, with two, with `=` alone, or for a malformed side, with positions counted from the start of the whole input. |
+| `IntervalSet Solve()` / `Solve(string variable, Assumptions? assumptions = null)` | The real solutions, exact, as intervals and points. The other variables are parameters; an assumption about the sign of the unknown leaves out the values that don't meet it. |
+| `string Print()` | The inequality as text: `x^2 - 1 <= 0`. |
+| `string ToLatex()` | The inequality in LaTeX. |
+
+### `IntervalSet` (sealed class)
+
+The solutions of an inequality in one unknown: intervals and single points, each with the
+conditions it holds under; and the parts that weren't solved.
+
+| Member | Description |
+|---|---|
+| `string Variable` | The unknown. |
+| `IReadOnlyList<Interval> Intervals` | The intervals and points, apart from one another, in ascending order where their ends are numbers. |
+| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. |
+| `bool IsComplete` | Whether nothing is `Unsolved`. |
+| `bool IsEmpty` | Whether the inequality is known to have no solution. |
+| `bool IsEveryValue` | Whether every real value is a solution: the one interval (-inf, inf), possibly with conditions on the parameters. |
+| `string Print()` | `(-inf, -1) U (1, inf)`, `{0} U [1, inf)`, `{-1, 0, 1}`, `{}`, `...`; conditions shared by intervals next to one another once after them, other groups after `;`. |
+| `string ToLatex()` | The set in LaTeX, `\emptyset` for no solution. |
+
+### `Interval` (sealed class)
+
+An interval of the real line, its ends included or not, possibly unbounded, or a single point;
+and the conditions it holds under.
+
+| Member | Description |
+|---|---|
+| `Expr? Lower` | The lower end; null where the interval is unbounded below. |
+| `Expr? Upper` | The upper end; null where the interval is unbounded above. |
+| `bool IncludesLower` | Whether the lower end belongs to the interval; false where it is unbounded. |
+| `bool IncludesUpper` | Whether the upper end belongs to the interval; false where it is unbounded. |
+| `bool IsPoint` | Whether the interval is a single point: `Lower` and `Upper` the same value, both included. |
+| `IReadOnlyList<Condition> Conditions` | What the interval needs to be a solution, on the parameters; empty if it always is. |
+| `string Print()` | `[1, inf)`, `(-inf, 2)`, `{0}`, `(b, inf) if a > 0`. |
+| `string ToLatex()` | The same in LaTeX. |
