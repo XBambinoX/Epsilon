@@ -19,14 +19,16 @@ public sealed class IntervalSet
     public string Variable { get; }
 
     /// <summary>
-    /// The intervals and points, apart from one another, in ascending order where their ends are
-    /// numbers, otherwise in the order they were found.
+    /// The intervals and points, apart from one another and in ascending order where their ends
+    /// can be ordered, otherwise in the order they were found.
     /// </summary>
     public IReadOnlyList<Interval> Intervals { get; }
 
     /// <summary>
     /// The inequalities, in the unknown, whose solutions aren't listed and weren't found: empty if
-    /// every solution is listed.
+    /// every solution is listed. Solutions of the set that aren't listed are among theirs: after
+    /// <see cref="Intersect"/>, those of each set's own, and the bounds of the parts whose ends
+    /// couldn't be ordered, x &gt; -a and x &lt; 1 for (-a, inf) and (-inf, 1).
     /// </summary>
     public IReadOnlyList<Condition> Unsolved { get; }
 
@@ -41,6 +43,35 @@ public sealed class IntervalSet
     /// <see cref="Interval.Conditions"/> those on the other variables, as <c>a &gt; 1</c> for 1 &lt; a.
     /// </summary>
     public bool IsEveryValue => IsComplete && Intervals is [{ Lower: null, Upper: null }];
+
+    /// <summary>
+    /// The values in both sets, under the conditions of both: <c>(1, 2)</c> for the solutions of
+    /// x^2 &lt; 4 and of x &gt; 1, <c>{}</c> where conditions can't hold together, as a &gt; 1 and
+    /// a &lt; 0. Where two ends can't be ordered, as -a and 1 for a parameter a, the part between
+    /// them isn't listed and its bounds are <see cref="Unsolved"/>.
+    /// </summary>
+    /// <param name="other">Solutions for the same unknown.</param>
+    /// <param name="assumptions">What is known about the parameters, to order the ends and decide the conditions.</param>
+    /// <exception cref="ArgumentException"><paramref name="other"/> is for another unknown.</exception>
+    public IntervalSet Intersect(IntervalSet other, Assumptions? assumptions = null) => SolverFor(other, assumptions).Intersect(this, other);
+
+    /// <summary>
+    /// The values in either set: intervals that overlap or touch as one, <c>(-inf, 1]</c> for the
+    /// solutions of x &lt; 0 and of x^2 &lt;= 1, and those with different conditions apart. Where
+    /// two ends can't be ordered both intervals are listed as they are.
+    /// </summary>
+    /// <param name="other">Solutions for the same unknown.</param>
+    /// <param name="assumptions">What is known about the parameters, to order the ends.</param>
+    /// <exception cref="ArgumentException"><paramref name="other"/> is for another unknown.</exception>
+    public IntervalSet Union(IntervalSet other, Assumptions? assumptions = null) => SolverFor(other, assumptions).Union(this, other);
+
+    private Solver SolverFor(IntervalSet other, Assumptions? assumptions)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other.Variable != Variable)
+            throw new ArgumentException($"Both sets must be of one unknown, but this one is of {Variable} and the other of {other.Variable}.", nameof(other));
+        return new Solver(Variable, assumptions ?? Assumptions.None, complex: false);
+    }
 
     /// <summary>
     /// The set as text: <c>(-inf, -1) U (1, inf)</c>, <c>{0} U [1, inf)</c>, <c>{-1, 0, 1}</c> for

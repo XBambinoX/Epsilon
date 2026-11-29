@@ -125,11 +125,13 @@ conditions it holds under; and the parts that weren't solved.
 | Member | Description |
 |---|---|
 | `string Variable` | The unknown. |
-| `IReadOnlyList<Interval> Intervals` | The intervals and points, apart from one another, in ascending order where their ends are numbers. |
-| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. |
+| `IReadOnlyList<Interval> Intervals` | The intervals and points, apart from one another and in ascending order where their ends can be ordered. |
+| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. The solutions not listed are among theirs: after `Intersect`, those of each set's own and the bounds of the parts whose ends couldn't be ordered. |
 | `bool IsComplete` | Whether nothing is `Unsolved`. |
 | `bool IsEmpty` | Whether the inequality is known to have no solution. |
 | `bool IsEveryValue` | Whether every real value is a solution: the one interval (-inf, inf), possibly with conditions on the parameters. |
+| `IntervalSet Intersect(IntervalSet other, Assumptions? assumptions = null)` | The values in both, under the conditions of both: `(1, 2)` for x^2 < 4 and x > 1; none where the conditions can't hold together. Ends that can't be ordered, as -a and 1, leave the part between them unsolved, its bounds in `Unsolved`. The assumptions order the ends and decide the conditions. Throws `ArgumentException` for a set of another unknown. |
+| `IntervalSet Union(IntervalSet other, Assumptions? assumptions = null)` | The values in either: intervals that overlap or touch as one, `(-inf, 1]` for x < 0 and x^2 <= 1; those with different conditions, or with ends that can't be ordered, listed apart. Throws `ArgumentException` for a set of another unknown. |
 | `string Print()` | `(-inf, -1) U (1, inf)`, `{0} U [1, inf)`, `{-1, 0, 1}`, `{}`, `...`; conditions shared by intervals next to one another once after them, other groups after `;`. |
 | `string ToLatex()` | The set in LaTeX, `\emptyset` for no solution. |
 

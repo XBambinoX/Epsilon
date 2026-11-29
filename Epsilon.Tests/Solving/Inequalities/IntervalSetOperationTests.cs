@@ -1,0 +1,206 @@
+using Epsilon.Core;
+using Epsilon.Solving;
+
+namespace Epsilon.Tests.Solving;
+
+public class IntervalSetOperationTests
+{
+    private static IntervalSet Solved(string inequality) => Inequality.Parse(inequality).Solve("x");
+
+    private static string Intersected(string first, string second, Assumptions? assumptions = null) =>
+        Solved(first).Intersect(Solved(second), assumptions).Print();
+
+    private static string United(string first, string second, Assumptions? assumptions = null) =>
+        Solved(first).Union(Solved(second), assumptions).Print();
+
+    [Theory]
+    [InlineData("x^2 < 4", "x > 1", "(1, 2)")]
+    [InlineData("x^2 > 1", "x < 3", "(-inf, -1) U (1, 3)")]
+    [InlineData("x^2 >= 1", "x^2 <= 4", "[-2, -1] U [1, 2]")]
+    [InlineData("x^2 - 2 < 0", "x > 1", "(1, sqrt(2))")]
+    [InlineData("x != 0", "x^2 <= 1", "[-1, 0) U (0, 1]")]
+    [InlineData("(x - 1)/(x + 2) >= 0", "x^2 < 9", "(-3, -2) U [1, 3)")]
+    [InlineData("x^2*(x - 1) >= 0", "x <= 0", "{0}")]
+    [InlineData("x^2*(x^2 - 1)^2 <= 0", "x >= 0", "{0, 1}")]
+    [InlineData("x <= 1", "x >= 1", "{1}")]
+    [InlineData("x < 1", "x >= 1", "{}")]
+    [InlineData("x < 1", "x > 1", "{}")]
+    [InlineData("x^2 < 0", "x > 1", "{}")]
+    [InlineData("x + 1 > x", "x^2 > 1", "(-inf, -1) U (1, inf)")]
+    public void The_values_in_both(string first, string second, string expected)
+    {
+        Assert.Equal(expected, Intersected(first, second));
+        Assert.Equal(expected, Intersected(second, first));
+        Assert.True(Solved(first).Intersect(Solved(second)).IsComplete);
+    }
+
+    [Theory]
+    [InlineData("x < -1", "x > 1", "(-inf, -1) U (1, inf)")]
+    [InlineData("x <= 1", "x >= 1", "(-inf, inf)")]
+    [InlineData("x < 1", "x > 1", "(-inf, 1) U (1, inf)")]
+    [InlineData("x < 1", "x <= 1", "(-inf, 1]")]
+    [InlineData("x < 0", "x^2 <= 1", "(-inf, 1]")]
+    [InlineData("x < 0", "x^2 <= 0", "(-inf, 0]")]
+    [InlineData("x^2 < 1", "x^2*(x^2 - 1)^2 <= 0", "[-1, 1]")]
+    [InlineData("x^2 > 4", "x^2 < 1", "(-inf, -2) U (-1, 1) U (2, inf)")]
+    [InlineData("x^2 >= 4", "x^2*(x^2 - 1)^2 <= 0", "(-inf, -2] U {-1, 0, 1} U [2, inf)")]
+    [InlineData("x^2 - 5x + 6 <= 0", "x^2 - 9x + 20 <= 0", "[2, 3] U [4, 5]")]
+    [InlineData("x^2 - 5x + 6 <= 0", "x^2 - 7x + 12 <= 0", "[2, 4]")]
+    [InlineData("x^2 - 5x + 6 < 0", "x^2 - 7x + 12 < 0", "(2, 3) U (3, 4)")]
+    [InlineData("x^2 < 0", "x > 1", "(1, inf)")]
+    [InlineData("x^2 < 0", "x^2 < 0", "{}")]
+    public void The_values_in_either(string first, string second, string expected)
+    {
+        Assert.Equal(expected, United(first, second));
+        Assert.Equal(expected, United(second, first));
+    }
+
+    [Fact]
+    public void Every_value_or_none()
+    {
+        Assert.True(Solved("x <= 1").Union(Solved("x >= 1")).IsEveryValue);
+        Assert.True(Solved("x < 1").Intersect(Solved("x > 1")).IsEmpty);
+        Assert.True(Solved("x^2 >= 0").Intersect(Solved("x^2 + 1 > 0")).IsEveryValue);
+    }
+
+    [Fact]
+    public void A_point_joined_to_an_interval_becomes_its_end()
+    {
+        Interval interval = Assert.Single(Solved("x < 0").Union(Solved("x^2 <= 0")).Intervals);
+
+        Assert.False(interval.IsPoint);
+        Assert.Null(interval.Lower);
+        Assert.Equal("0", interval.Upper!.Print());
+        Assert.True(interval.IncludesUpper);
+    }
+
+    // What one set leaves unsolved stays unsolved, unless the other set decides it alone.
+    [Fact]
+    public void Unsolved_parts()
+    {
+        IntervalSet unsolved = Solved("x^5 - x - 1 > 0");
+
+        IntervalSet both = unsolved.Intersect(Solved("x < 0"));
+        Assert.False(both.IsComplete);
+        Assert.Empty(both.Intervals);
+        Assert.Equal("x^5 - x - 1 > 0", Assert.Single(both.Unsolved).Print());
+
+        IntervalSet either = Solved("x < 0").Union(unsolved);
+        Assert.False(either.IsComplete);
+        Assert.Equal("(-inf, 0) U ...", either.Print());
+
+        Assert.True(Solved("x^2 < 0").Intersect(unsolved).IsEmpty);
+        Assert.True(unsolved.Intersect(Solved("x^2 < 0")).IsEmpty);
+        Assert.True(Solved("x^2 >= 0").Union(unsolved).IsEveryValue);
+        Assert.Single(unsolved.Intersect(unsolved).Unsolved);
+    }
+
+    [Fact]
+    public void Ends_with_parameters_are_ordered_by_assumptions()
+    {
+        Assumptions positive = Assumptions.None.AssumePositive("a");
+
+        Assert.Equal("(-a, 1)", Intersected("x + a > 0", "x < 1", positive));
+        Assert.Equal("(-a, inf)", United("x + a > 0", "x > 0", positive));
+        Assert.Equal("(0, inf)", Intersected("x + a > 0", "x > 0", positive));
+    }
+
+    // Without them, the part between two ends that can't be ordered isn't listed: its bounds are unsolved.
+    [Fact]
+    public void Ends_that_cant_be_ordered()
+    {
+        IntervalSet both = Solved("x + a > 0").Intersect(Solved("x < 1"));
+
+        Assert.False(both.IsComplete);
+        Assert.Empty(both.Intervals);
+        Assert.Equal(["x > -a", "x < 1"], both.Unsolved.Select(condition => condition.Print()));
+        Assert.Equal("...", both.Print());
+
+        // A union is the intervals themselves, whether or not they overlap.
+        IntervalSet either = Solved("x + a > 0").Union(Solved("x < 1"));
+        Assert.True(either.IsComplete);
+        Assert.Equal("(-a, inf) U (-inf, 1)", either.Print());
+    }
+
+    [Fact]
+    public void Conditions_on_the_parameters()
+    {
+        Assert.Equal("(0, inf) if a > 1", Intersected("1 < a", "x > 0"));
+        Assert.Equal("{}", Intersected("1 < a", "a < 0"));
+        Assert.True(Solved("1 < a").Intersect(Solved("a < 0")).IsEmpty);
+        Assert.Equal("(-inf, inf) if a > 1 and a < 2", Intersected("1 < a", "a < 2"));
+        Assert.Equal("(-inf, inf) if a > 1", Intersected("1 < a", "a > 0"));
+
+        // Different conditions aren't joined; an unconditional (-inf, inf) takes in everything.
+        Assert.Equal("(-inf, inf) if a > 1; (-inf, inf) if a < 0", United("1 < a", "a < 0"));
+        Assert.Equal("(-inf, inf)", United("1 < a", "x^2 >= 0"));
+        Assert.Equal("{}", Intersected("1 < a", "x^2 < 0"));
+    }
+
+    [Fact]
+    public void Latex()
+    {
+        Assert.Equal("\\left(1, 2\\right)", Solved("x^2 < 4").Intersect(Solved("x > 1")).ToLatex());
+        Assert.Equal("\\left(-\\infty, 1\\right]", Solved("x < 0").Union(Solved("x^2 <= 1")).ToLatex());
+    }
+
+    [Fact]
+    public void Both_sets_are_of_one_unknown()
+    {
+        IntervalSet x = Solved("x > 0"), t = Inequality.Parse("t > 0").Solve("t");
+
+        Assert.Equal(
+            "Both sets must be of one unknown, but this one is of x and the other of t. (Parameter 'other')",
+            Assert.Throws<ArgumentException>(() => x.Intersect(t)).Message);
+        Assert.Throws<ArgumentException>(() => x.Union(t));
+        Assert.Throws<ArgumentNullException>(() => x.Intersect(null!));
+        Assert.Throws<ArgumentNullException>(() => x.Union(null!));
+        Assert.Equal("t", t.Union(t).Variable);
+    }
+
+    // Every listed set agrees with both inequalities at points all over the line.
+    [Theory]
+    [InlineData("x^3 - 6x^2 + 11x - 6 >= 0", "x^2 < 5")]
+    [InlineData("(x^2 - 4)*(x + 1)^2 < 0", "x != 0")]
+    [InlineData("(x^2 - 2)/(x^3 - x) <= 0", "x^4 - 10x^2 + 9 > 0")]
+    [InlineData("x^2*(x - 5)^3/(x + 4)^2 < 0", "(3x - 1)/(x^2 + x + 1) >= x")]
+    [InlineData("x^2*(x^2 - 1)^2 <= 0", "x^2 - 1 >= 0")]
+    [InlineData("x^2 - 5x + 6 <= 0", "x^2 - 7x + 12 <= 0")]
+    public void The_operations_agree_with_the_inequalities(string first, string second)
+    {
+        Inequality a = Inequality.Parse(first), b = Inequality.Parse(second);
+        IntervalSet both = a.Solve("x").Intersect(b.Solve("x")), either = a.Solve("x").Union(b.Solve("x"));
+        Assert.True(both.IsComplete && either.IsComplete);
+
+        // The ends that are rational numbers, exact as doubles too, and points all over the line.
+        IEnumerable<double> ends = new[] { a.Solve("x"), b.Solve("x") }.SelectMany(set => set.Intervals)
+            .SelectMany(interval => new[] { interval.Lower, interval.Upper }).OfType<Constant>().Select(end => end.Evaluate());
+        foreach (double x in ends.Concat(Enumerable.Range(0, 1401).Select(i => -7.003 + i * 0.01)))
+        {
+            bool inA = Holds(a, x), inB = Holds(b, x);
+            Assert.True((inA && inB) == Contains(both, x), $"{first} and {second} at x = {x}");
+            Assert.True((inA || inB) == Contains(either, x), $"{first} or {second} at x = {x}");
+        }
+    }
+
+    // False where a side is undefined: the sets leave those points out.
+    private static bool Holds(Inequality inequality, double x)
+    {
+        double left = inequality.Left.Evaluate(("x", x)), right = inequality.Right.Evaluate(("x", x));
+        if (!double.IsFinite(left) || !double.IsFinite(right))
+            return false;
+        return inequality.Comparison switch
+        {
+            Comparison.Less => left < right,
+            Comparison.LessOrEqual => left <= right,
+            Comparison.Greater => left > right,
+            Comparison.GreaterOrEqual => left >= right,
+            _ => left != right,
+        };
+    }
+
+    private static bool Contains(IntervalSet solutions, double x) =>
+        solutions.Intervals.Any(interval =>
+            (interval.Lower is null || (interval.IncludesLower ? x >= interval.Lower.Evaluate() : x > interval.Lower.Evaluate()))
+            && (interval.Upper is null || (interval.IncludesUpper ? x <= interval.Upper.Evaluate() : x < interval.Upper.Evaluate())));
+}
