@@ -4,28 +4,24 @@ namespace Epsilon.Solving;
 
 internal sealed partial class Solver
 {
-    // A rational function of the unknown compared with 0, by its sign between the points where it
-    // is 0 or undefined: a number between two of them shows the sign on the whole stretch. A root
-    // where the sign doesn't change, as 0 of x^2, is a point of its own.
+    // A function of the unknown compared with 0, by its sign between the points where it is 0 or
+    // its domain ends: continuous between them, it keeps one sign on each stretch, which a number
+    // in it shows. A root where the sign doesn't change, as 0 of x^2, is a point of its own.
     private List<Interval>? Charted(Expr difference, Comparison comparison)
     {
-        if (difference.GetVariables().Any(name => name != variable))
-            return null;
-        var (numerator, denominator) = Together(difference);
-        if (Polynomials.Coefficients(numerator, variable, MaxDegree) is null || Polynomials.Coefficients(denominator, variable, MaxDegree) is null)
+        if (difference.GetVariables().Any(name => name != variable) || !Continuous(difference))
             return null;
         List<Condition> defined = Domain.Conditions(difference, variable, complex: false);
-        if (defined.Any(condition => condition.Comparison != Comparison.NotEqual))
-            return null;
 
         // Without the sign assumed for the unknown, which would leave out roots that bound the
-        // stretches the sign is taken on; the intervals are cut to it afterwards.
-        var points = new List<(Expr Value, bool Excluded)>();
-        if (SingleRoots(difference, 0) is not { } zeros || zeros.Any(zero => !Inserted(points, zero, excluded: false)))
+        // stretches the sign is taken on; the intervals are cut to it afterwards. A domain ends
+        // where one of its conditions turns, at a root of its two sides being equal.
+        var points = new List<(Expr Value, bool Root)>();
+        if (SingleRoots(difference, 0) is not { } roots || roots.Any(root => !Inserted(points, root, marked: true)))
             return null;
         foreach (Condition condition in defined)
         {
-            if (SingleRoots(condition.Left, condition.Right) is not { } poles || poles.Any(pole => !Inserted(points, pole, excluded: true)))
+            if (SingleRoots(condition.Left, condition.Right) is not { } ends || ends.Any(end => !Inserted(points, end, marked: false)))
                 return null;
         }
 
@@ -34,15 +30,16 @@ internal sealed partial class Solver
         var holds = new List<bool>();
         for (int i = 0; i <= points.Count; i++)
         {
-            Rational? sample = i == 0 && i == points.Count ? 0
-                : i == 0 ? Whole(Math.Floor(values[0] - Math.Max(1, Math.Abs(values[0]))))
-                : i == points.Count ? Whole(Math.Ceiling(values[^1] + Math.Max(1, Math.Abs(values[^1]))))
-                : Between(values[i - 1], values[i]);
-            if (sample is not { } at || SignOf(difference.Substitute(variable, new Constant(at)).Simplify(assumptions)) is not int sign)
+            if (Sample(values, i) is not { } at || HoldsAt(new Constant(at), difference, defined, comparison) is not bool stretch)
                 return null;
-            holds.Add(Holds(sign, comparison));
-            if (i < points.Count)
-                holds.Add(!points[i].Excluded && Holds(0, comparison));
+            holds.Add(stretch);
+            if (i == points.Count)
+                break;
+
+            // The solver keeps the roots in the domain.
+            if ((points[i].Root ? Holds(0, comparison) : HoldsAt(points[i].Value, difference, defined, comparison)) is not bool point)
+                return null;
+            holds.Add(point);
         }
 
         var intervals = new List<Interval>();
@@ -65,6 +62,112 @@ internal sealed partial class Solver
 
         return intervals;
     }
+
+    // An absolute value of a part of the unknown, by the stretches where that part keeps its sign,
+    // where it is the part or minus it: abs(x) > x is -x > x for x < 0 and x > x for x > 0, and
+    // false at 0. It takes over where the chart can't find the roots: abs(x) = x for every x >= 0.
+    private List<Interval>? Unfolded(Expr difference, Comparison comparison)
+    {
+        if (difference.GetVariables().Any(name => name != variable) || !Continuous(difference) || Innermost(difference) is not { } absolute)
+            return null;
+        List<Condition> defined = Domain.Conditions(difference, variable, complex: false);
+
+        var points = new List<(Expr Value, bool Root)>();
+        if (SingleRoots(absolute.Argument, 0) is not { } roots || roots.Any(root => !Inserted(points, root, marked: false)))
+            return null;
+        foreach (Condition condition in defined)
+        {
+            if (SingleRoots(condition.Left, condition.Right) is not { } ends || ends.Any(end => !Inserted(points, end, marked: false)))
+                return null;
+        }
+
+        double[] values = [.. points.Select(point => point.Value.Evaluate())];
+        var intervals = new List<Interval>();
+        for (int i = 0; i <= points.Count; i++)
+        {
+            Rational? sample = Sample(values, i);
+            if (sample is not { } at || Defined(new Constant(at), defined) is not bool inside)
+                return null;
+            if (inside)
+            {
+                if (SignOf(absolute.Argument.Substitute(variable, new Constant(at)).Simplify(assumptions)) is not int sign)
+                    return null;
+                Expr part = sign < 0 ? -absolute.Argument : absolute.Argument;
+                Expr unfolded = Replaced(difference, absolute, part).Simplify(assumptions, SimplifyMode.Strict);
+                if (Absolutes(unfolded) >= Absolutes(difference))
+                    return null;
+                var stretch = new Interval(i == 0 ? null : points[i - 1].Value, false, i == points.Count ? null : points[i].Value, false, []);
+                if (Intervals(unfolded, 0, unfolded, comparison) is not { } solved || Intersected(solved, [stretch]) is not { } there)
+                    return null;
+                intervals.AddRange(there);
+            }
+
+            if (i == points.Count)
+                break;
+            if (HoldsAt(points[i].Value, difference, defined, comparison) is not bool point)
+                return null;
+            if (point)
+                intervals.Add(Interval.Point(points[i].Value, []));
+        }
+
+        return Grouped(intervals);
+
+        static Expr Replaced(Expr e, Expr target, Expr with) =>
+            e.Equals(target) ? with : e.Children.Length == 0 ? e : e.MapChildren(child => Replaced(child, target, with));
+
+        static int Absolutes(Expr e) => (e is Abs ? 1 : 0) + e.Children.Sum(Absolutes);
+    }
+
+    // An absolute value of the unknown with none inside it.
+    private Abs? Innermost(Expr expr)
+    {
+        foreach (Expr child in expr.Children)
+        {
+            if (Innermost(child) is { } inner)
+                return inner;
+        }
+
+        return expr is Abs absolute && absolute.Argument.DependsOn(variable) ? absolute : null;
+    }
+
+    // A number in stretch i of those the points split the line into.
+    private static Rational? Sample(double[] values, int i) =>
+        i == 0 && i == values.Length ? 0
+        : i == 0 ? Whole(Math.Floor(values[0] - Math.Max(1, Math.Abs(values[0]))))
+        : i == values.Length ? Whole(Math.Ceiling(values[^1] + Math.Max(1, Math.Abs(values[^1]))))
+        : Between(values[i - 1], values[i]);
+
+    // Whether the unknown may be value: null where that isn't known. The conditions of the inner
+    // parts come first, so none is taken where its own parts are undefined.
+    private bool? Defined(Expr value, List<Condition> defined)
+    {
+        foreach (Condition condition in defined)
+        {
+            if (Decide(new Condition(condition.Left.Substitute(variable, value), condition.Comparison, condition.Right.Substitute(variable, value))) is not true and var met)
+                return met;
+        }
+
+        return true;
+    }
+
+    // Whether the inequality holds where the unknown is value: false where it is undefined there,
+    // null where that isn't known.
+    private bool? HoldsAt(Expr value, Expr difference, List<Condition> defined, Comparison comparison) =>
+        Defined(value, defined) is not true and var defines ? defines
+        : SignOf(difference.Substitute(variable, value).Simplify(assumptions)) is int sign ? Holds(sign, comparison) : null;
+
+    // Whether expr is continuous wherever it is defined, so that its sign changes only at its roots
+    // and where its domain ends: not with floor, ceiling, round or sign, which jump.
+    private bool Continuous(Expr expr) => expr switch
+    {
+        _ when !expr.DependsOn(variable) => true,
+        Variable => true,
+        Add or Subtract or Multiply or Divide or Power or NthRoot or Min or Max
+            or Negate or Abs or Sqrt or Exp or Ln
+            or Sin or Cos or Tan or Cot or Sec or Csc or Asin or Acos or Atan
+            or Sinh or Cosh or Tanh or Coth or Sech or Csch or Asinh or Acosh or Atanh => expr.Children.All(Continuous),
+        _ => false,
+    };
 
     // The real solutions of left = right, all of them single numbers; null where they aren't, or
     // aren't all found.
