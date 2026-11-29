@@ -12,8 +12,8 @@ internal sealed partial class Solver
         Expr difference = (left - right).Simplify(assumptions, SimplifyMode.Strict);
 
         List<Interval>? intervals = !difference.DependsOn(variable) ? WithoutUnknown(difference, comparison)
-            : comparison == Comparison.NotEqual ? Apart(left, right, difference)
-            : Bounded(difference, comparison);
+            : comparison == Comparison.NotEqual ? Apart(left, right, difference) ?? Charted(difference, comparison)
+            : Bounded(difference, comparison) ?? Charted(difference, comparison);
         if (intervals is not null && SignAssumed().FirstOrDefault() is { } sign)
             intervals = Intersected(intervals, Ray(sign));
 
@@ -88,22 +88,31 @@ internal sealed partial class Solver
     // The points in ascending order, or null where two can't be ordered.
     private List<Expr>? Ascending(List<Expr> points)
     {
-        var sorted = new List<Expr>();
-        foreach (Expr point in points)
+        var sorted = new List<(Expr Value, bool Excluded)>();
+        return points.All(point => Inserted(sorted, point, excluded: false)) ? [.. sorted.Select(point => point.Value)] : null;
+    }
+
+    // Puts the point in its place among those in ascending order, once, excluded if it is either
+    // time; false where it can't be ordered.
+    private bool Inserted(List<(Expr Value, bool Excluded)> sorted, Expr value, bool excluded)
+    {
+        for (int at = sorted.Count; ; at--)
         {
-            int at = sorted.Count;
-            for (; at > 0; at--)
+            int? order = at == 0 ? 1 : Order(value, sorted[at - 1].Value);
+            if (order is null)
+                return false;
+            if (order == 0)
             {
-                if (Order(point, sorted[at - 1]) is not int order)
-                    return null;
-                if (order >= 0)
-                    break;
+                sorted[at - 1] = (sorted[at - 1].Value, sorted[at - 1].Excluded || excluded);
+                return true;
             }
 
-            sorted.Insert(at, point);
+            if (order > 0)
+            {
+                sorted.Insert(at, (value, excluded));
+                return true;
+            }
         }
-
-        return sorted;
     }
 
     // The sign of a - b, or null where it isn't known.
