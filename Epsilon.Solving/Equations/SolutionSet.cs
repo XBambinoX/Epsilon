@@ -132,7 +132,7 @@ public sealed class SolutionSet
         return (_source ?? new Solver(Variable, Assumptions.None, complex: false)).SolutionsWithin(this, from, to);
     }
 
-    private static double End(Expr end)
+    internal static double End(Expr end)
     {
         double value = end.GetVariables().Count == 0 ? end.Evaluate() : double.NaN;
         return double.IsFinite(value) ? value : throw new ArgumentException($"An end of the range isn't a finite real number: {end.Print()}.");

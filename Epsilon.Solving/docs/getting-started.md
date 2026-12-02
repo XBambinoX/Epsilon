@@ -10,7 +10,7 @@ It requires .NET 10, and brings the core with it. Two namespaces cover everythin
 
 ```csharp
 using Epsilon.Core;      // Expr, ExprParser, Assumptions
-using Epsilon.Solving;   // Equation, SolutionSet, Solution
+using Epsilon.Solving;   // Equation, SolutionSet, Inequality, IntervalSet
 ```
 
 ## A first equation
@@ -53,6 +53,19 @@ Equation.Parse("x^5 - x - 1 = 0").SolveNumerically().Print();     // {1.16730397
 Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print();   // {0.7390851332151607}
 ```
 
+## Inequalities
+
+An inequality compares two expressions with `<`, `<=`, `>`, `>=` or `!=`. `Solve` gives the values
+where it holds as intervals and points, families of them for periodic functions, and cases for
+parameters:
+
+```csharp
+Inequality.Parse("x^2 - 1 > 0").Solve().Print();   // (-inf, -1) U (1, inf)
+Inequality.Parse("sin(x) > 0").Solve().Print();    // (2 * π * k, π + 2 * π * k), k in Z
+Inequality.Parse("a*x > b").Solve("x").Print();
+// (b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0
+```
+
 ## Where next
 
 - [Equations and solution sets](solution-sets.md) for everything a solution set tells you.
@@ -60,4 +73,5 @@ Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print();   // {0.73908513
   [roots and substitutions](roots-and-substitutions.md) for the kinds of equations solved
   exactly.
 - [Parameters](parameters.md) for formulas solved for one of their variables.
+- [Inequalities](inequalities.md) for intervals, families of them, and parameters case by case.
 - [Numeric solutions](numeric-solutions.md) for numbers, in a range and in the complex plane.

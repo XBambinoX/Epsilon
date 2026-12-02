@@ -46,12 +46,16 @@ public class RepositoryReadmeExamplesTests
     }
 
     [Fact]
-    public void Equation_solving()
+    public void Equations_and_inequalities()
     {
         Assert.Equal("{2, 3}", Equation.Parse("x^2 - 5x + 6 = 0").Solve().Print());
         Assert.Equal("{π / 6 + 2 * π * k, 5 * π / 6 + 2 * π * k | k in Z}", Equation.Parse("sin(x) = 1/2").Solve().Print());
         Assert.Equal("{0, 1}", Equation.Parse("4^x - 3*2^x + 2 = 0").Solve().Print());
         Assert.Equal("{-sqrt(2E / m), sqrt(2E / m)} if m != 0 and E / m >= 0", Equation.Parse("E = m*v^2/2").Solve("v").Print());
         Assert.Equal("{0.7390851332151607}", Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print());
+
+        Assert.Equal("[-1, 2)", Inequality.Parse("(x + 1)/(x - 2) <= 0").Solve().Print());
+        Assert.Equal("(2 * π * k, π + 2 * π * k), k in Z", Inequality.Parse("sin(x) > 0").Solve().Print());
+        Assert.Equal("(b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0", Inequality.Parse("a*x > b").Solve("x").Print());
     }
 }

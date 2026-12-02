@@ -25,7 +25,9 @@ internal sealed partial class Solver
     // may have either sign.
     private List<Solution>? Family(Expr value, IReadOnlyList<Condition> conditions)
     {
-        Expr period = value.Differentiate(_index).Simplify(assumptions);
+        // Expanded where that is shorter, as Simplify leaves 4π^2 / (2 * π)^2 for (π + 2 * π * k) / (2 * π).
+        Expr slope = value.Differentiate(_index), simplified = slope.Simplify(assumptions), expanded = slope.Expand().Simplify(assumptions);
+        Expr period = expanded.Print().Length < simplified.Print().Length ? expanded : simplified;
         int? sign = SignOf(period);
         if (period.DependsOn(_index) || sign == 0 || sign is null && period.GetVariables().Count == 0)
             return null;
@@ -50,6 +52,19 @@ internal sealed partial class Solver
             conditions = Reindexed(conditions, k + shift);
         }
 
+        return Collapsed(conditions) switch
+        {
+            null => null,
+            (var rest, { } only) => Single(start, period, only, rest),
+            var (rest, _) => new Solution(start, period, _index, rest, assumptions),
+        };
+    }
+
+    // The conditions undecided, tidied, with those on the index as bounds after the rest: k >= -1,
+    // k <= 3 and k != 0. Null where no index meets them; with Only, the one index that does, the
+    // rest without the bounds.
+    private (List<Condition> Open, Rational? Only)? Collapsed(IReadOnlyList<Condition> conditions)
+    {
         var rest = new List<Condition>();
         Rational? lower = null, upper = null;
         var excluded = new List<Rational>();
@@ -85,14 +100,15 @@ internal sealed partial class Solver
             return null;
         excluded = [.. excluded.Where(n => !(n < lower) && !(n > upper)).Distinct().Order()];
         if (lower is { } only && only == upper)
-            return excluded.Count > 0 ? null : Single(start, period, only, rest);
+            return excluded.Count > 0 ? null : (rest, only);
 
+        var k = new Variable(_index);
         if (lower is { } low)
             rest.Add(new Condition(k, Comparison.GreaterOrEqual, low));
         if (upper is { } high)
             rest.Add(new Condition(k, Comparison.LessOrEqual, high));
         rest.AddRange(excluded.Select(n => new Condition(k, Comparison.NotEqual, n)));
-        return new Solution(start, period, _index, rest, assumptions);
+        return (rest, null);
     }
 
     // The one value of a family its conditions leave.

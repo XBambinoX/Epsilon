@@ -775,8 +775,11 @@ internal sealed partial class Solver(
             yield return new Condition(x, Comparison.NotEqual, 0);
     }
 
-    // Whether the condition holds, fails, or isn't known to do either.
-    private bool? Decide(Condition condition)
+    // Whether the condition holds, fails, or isn't known to do either; in a case of an inequality
+    // with parameters, as its conditions decide it too.
+    private bool? Decide(Condition condition) => Decided(condition) ?? (_context.Count > 0 ? ByContext(condition) : null);
+
+    private bool? Decided(Condition condition)
     {
         if (OnIndex(condition) && IndexBound(condition) is (var holds, var bound) && (holds is not null || bound is not null))
             return holds;

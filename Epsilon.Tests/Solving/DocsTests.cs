@@ -25,6 +25,11 @@ internal static class Docs
 
     public static string Solved(string equation, string variable, Assumptions? assumptions = null) =>
         Equation.Parse(equation).Solve(variable, assumptions).Print();
+
+    public static string Held(string inequality) => Inequality.Parse(inequality).Solve().Print();
+
+    public static string Held(string inequality, string variable, Assumptions? assumptions = null) =>
+        Inequality.Parse(inequality).Solve(variable, assumptions).Print();
 }
 
 // Every example in Epsilon.Solving/README.md, with the result its comment shows.
@@ -37,6 +42,7 @@ public class SolvingReadmeExamplesTests
         Assert.Equal("{π / 6 + 2 * π * k, 5 * π / 6 + 2 * π * k | k in Z}", Docs.Solved("sin(x) = 1/2"));
         Assert.Equal("{b / a} if a != 0", Docs.Solved("a*x = b", "x"));
         Assert.Equal("{1.1673039782614187}", Equation.Parse("x^5 - x - 1 = 0").SolveNumerically().Print());
+        Assert.Equal("(-inf, -1) U (1, inf)", Docs.Held("x^2 - 1 > 0"));
     }
 
     [Fact]
@@ -52,6 +58,10 @@ public class SolvingReadmeExamplesTests
         Assert.Equal("{π / 6, 5 * π / 6, 13 * π / 6, 17 * π / 6}", sines.Within(0, 10).Print());
 
         Assert.Equal("{0.7390851332151607}", Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print());
+
+        Assert.Equal("[-1, 2)", Docs.Held("(x + 1)/(x - 2) <= 0"));
+        Assert.Equal("(-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z", Docs.Held("cos(x) > 0"));
+        Assert.Equal("(b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0", Docs.Held("a*x > b", "x"));
     }
 
     [Fact]
@@ -108,6 +118,19 @@ public class SolvingReadmeExamplesTests
     }
 
     [Fact]
+    public void Inequalities()
+    {
+        Assert.Equal("[1, 2] U [3, inf)", Docs.Held("x^3 - 6x^2 + 11x - 6 >= 0"));
+        Assert.Equal("[-2, 2)", Docs.Held("sqrt(x + 2) > x"));
+        Assert.Equal("{0} U [1, inf)", Docs.Held("x^2*(x - 1) >= 0"));
+        Assert.Equal("[a, b] if a <= b; [b, a] if a > b", Docs.Held("(x - a)*(x - b) <= 0", "x"));
+
+        IntervalSet cosines = Inequality.Parse("cos(x) > 0").Solve();
+        Assert.Equal("[0, π / 2) U (3 * π / 2, 5 * π / 2)", cosines.Within(0, 10).Print());
+        Assert.Equal("(1, 2)", Inequality.Parse("x^2 < 4").Solve().Intersect(Inequality.Parse("x > 1").Solve()).Print());
+    }
+
+    [Fact]
     public void Numeric_solutions()
     {
         Assert.Equal("{-1.8414056604369606, 1.1461932206205825}",
@@ -115,6 +138,9 @@ public class SolvingReadmeExamplesTests
         Assert.Equal(0.7390851332151607, Equation.Parse("x = cos(x)").FindRoot(1));
         Assert.Equal("{-0.662358978622373 - 0.5622795120623012i, -0.662358978622373 + 0.5622795120623012i, 1.324717957244746}",
             Equation.Parse("x^3 - x - 1 = 0").SolveComplexNumerically().Print());
+
+        Assert.Equal("(1.1673039782614187, inf)", Inequality.Parse("x^5 - x - 1 > 0").SolveNumerically().Print());
+        Assert.Equal("(0.7390851332151607, 10]", Inequality.Parse("x - cos(x) > 0").SolveNumerically(-10, 10).Print());
     }
 
     [Fact]
@@ -145,6 +171,14 @@ public class SolvingGettingStartedDocTests
         Assert.Equal("{...}", Docs.Solved("x^5 - x - 1 = 0"));
         Assert.Equal("{1.1673039782614187}", Equation.Parse("x^5 - x - 1 = 0").SolveNumerically().Print());
         Assert.Equal("{0.7390851332151607}", Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print());
+    }
+
+    [Fact]
+    public void Inequalities()
+    {
+        Assert.Equal("(-inf, -1) U (1, inf)", Docs.Held("x^2 - 1 > 0"));
+        Assert.Equal("(2 * π * k, π + 2 * π * k), k in Z", Docs.Held("sin(x) > 0"));
+        Assert.Equal("(b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0", Docs.Held("a*x > b", "x"));
     }
 }
 
@@ -490,6 +524,185 @@ public class SolvingNumericSolutionsDocTests
     [Fact]
     public void Other_variables_throw() =>
         Assert.Throws<InvalidOperationException>(() => Equation.Parse("x^2 = a").SolveNumerically("x"));
+
+    [Fact]
+    public void Inequalities()
+    {
+        Assert.Equal("(1.1673039782614187, inf)", Inequality.Parse("x^5 - x - 1 > 0").SolveNumerically().Print());
+
+        NumericIntervalSet set = Inequality.Parse("x^2 - 2 >= 0").SolveNumerically();
+        Assert.Equal("(-inf, -1.4142135623730951] U [1.4142135623730951, inf)", set.Print());
+        Assert.Equal(double.NegativeInfinity, set.Intervals[0].Lower);
+        Assert.True(set.Contains(1.5));
+
+        Assert.Equal("(0, 3.141592653589793) U (6.283185307179586, 9.42477796076938)", Inequality.Parse("sin(x) > 0").SolveNumerically(0, 10).Print());
+        Assert.Equal("(0.7390851332151607, 10]", Inequality.Parse("x - cos(x) > 0").SolveNumerically(-10, 10).Print());
+        Assert.Equal("(-inf, -1.8414056604369606) U (1.1461932206205825, inf)",
+            Inequality.Parse("exp(x) > x + 2").SolveNumerically(double.NegativeInfinity, double.PositiveInfinity).Print());
+
+        Assert.Equal("...", Inequality.Parse("sin(x) > 0").SolveNumerically().Print());
+        Assert.Throws<InvalidOperationException>(() => Inequality.Parse("x^2 > a").SolveNumerically("x"));
+    }
+}
+
+public class SolvingInequalitiesDocTests
+{
+    [Fact]
+    public void Writing_an_inequality()
+    {
+        Inequality square = Inequality.Parse("x^2 - 1 <= 0");
+        Inequality line = new Inequality(ExprParser.Parse("2x + 1"), Comparison.Greater, 0);
+
+        Assert.Equal("x^2 - 1 <= 0", square.Print());
+        Assert.Equal("x^{2} - 1 \\leq 0", square.ToLatex());
+        Assert.Equal("(-1/2, inf)", line.Solve().Print());
+        Assert.Throws<FormatException>(() => Inequality.Parse("x = 1"));
+
+        Condition needs = Equation.Parse("x^2 = a").Solve("x").Solutions[0].Conditions[0];
+        Assert.Equal("a >= 0", needs.Print());
+        Assert.Equal("[0, inf)", new Inequality(needs).Solve("a").Print());
+    }
+
+    [Fact]
+    public void The_solutions()
+    {
+        IntervalSet set = Inequality.Parse("x^2 - 1 > 0").Solve();
+        Interval right = set.Intervals[1];
+
+        Assert.Equal("(-inf, -1) U (1, inf)", set.Print());
+        Assert.Equal("1", right.Lower!.Print());
+        Assert.Null(right.Upper);
+        Assert.False(right.IncludesLower);
+
+        Assert.Equal("{0}", Docs.Held("x^2 <= 0"));
+        Assert.True(Assert.Single(Inequality.Parse("x^2 <= 0").Solve().Intervals).IsPoint);
+        Assert.Equal("{-1, 1}", Docs.Held("(x^2 - 1)^2 <= 0"));
+        Assert.Equal("{0} U [1, inf)", Docs.Held("x^2*(x - 1) >= 0"));
+
+        Assert.Equal("(-inf, inf)", Docs.Held("x^2 + 1 > 0"));
+        Assert.True(Inequality.Parse("x^2 + 1 > 0").Solve().IsEveryValue);
+        Assert.Equal("{}", Docs.Held("x^2 + 1 < 0"));
+        Assert.True(Inequality.Parse("x^2 + 1 < 0").Solve().IsEmpty);
+
+        IntervalSet unknown = Inequality.Parse("x > cos(x)").Solve();
+        Assert.False(unknown.IsComplete);
+        Assert.Equal("x > cos(x)", unknown.Unsolved[0].Print());
+        Assert.Equal("...", unknown.Print());
+    }
+
+    [Fact]
+    public void Polynomials_and_rational_inequalities()
+    {
+        Assert.Equal("[1, 2] U [3, inf)", Docs.Held("x^3 - 6x^2 + 11x - 6 >= 0"));
+        Assert.Equal("(-2, 1) U (1, inf)", Docs.Held("(x - 1)^2*(x + 2) > 0"));
+        Assert.Equal("[-1, 2)", Docs.Held("(x + 1)/(x - 2) <= 0"));
+        Assert.Equal("(-inf, 0) U (1, inf)", Docs.Held("1/x < 1"));
+        Assert.Equal("(-inf, 1 - sqrt(2)) U (sqrt(2) + 1, inf)", Docs.Held("x^2 - 2x - 1 > 0"));
+        Assert.Equal("...", Docs.Held("x^5 - x - 1 > 0"));
+        Assert.Equal("(-inf, -1) U (-1, 0) U (0, 1) U (1, inf)", Docs.Held("x^3 != x"));
+    }
+
+    [Fact]
+    public void Functions()
+    {
+        Assert.Equal("[-2, 2)", Docs.Held("sqrt(x + 2) > x"));
+        Assert.Equal("(0, e)", Docs.Held("ln(x) < 1"));
+        Assert.Equal("[ln(2), inf)", Docs.Held("exp(x) >= 2"));
+        Assert.Equal("(tan(1), inf)", Docs.Held("atan(x) > 1"));
+        Assert.Equal("(16/9, inf)", Docs.Held("sqrt(x) + sqrt(x + 1) > 3"));
+        Assert.Equal("(-inf, 0) U (0, inf)", Docs.Held("x/x > 0"));
+        Assert.Equal("(-1, 3)", Docs.Held("abs(x - 1) < 2"));
+        Assert.Equal("(-inf, 0)", Docs.Held("abs(x) > x"));
+
+        Assert.Equal("...", Docs.Held("floor(x) > 1"));
+        Assert.Equal("...", Docs.Held("x > cos(x)"));
+    }
+
+    [Fact]
+    public void Periodic_inequalities()
+    {
+        Assert.Equal("(2 * π * k, π + 2 * π * k), k in Z", Docs.Held("sin(x) > 0"));
+        Assert.Equal("(-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z", Docs.Held("cos(x) > 0"));
+        Assert.Equal("[-7 * π / 6 + 2 * π * k, π / 6 + 2 * π * k], k in Z", Docs.Held("sin(x) <= 1/2"));
+        Assert.Equal("(π / 4 + π * k, π / 2 + π * k), k in Z", Docs.Held("tan(x) > 1"));
+        Assert.Equal("(-π / 6 + π * k, π / 6 + π * k), k in Z", Docs.Held("sin(x)^2 < 1/4"));
+        Assert.Equal("{2 * π * k}, k in Z", Docs.Held("cos(x) >= 1"));
+
+        Interval family = Inequality.Parse("cos(x) > 0").Solve().Intervals[0];
+        Assert.Equal("2 * π * k - π / 2", family.Lower!.Print());
+        Assert.Equal("2 * π", family.Period!.Print());
+        Assert.Equal("k", family.Index);
+        Assert.Equal("(3 * π / 2, 5 * π / 2)", family.At(1)!.Print());
+
+        Interval single = Inequality.Parse("x > 1").Solve().Intervals[0];
+        Assert.Null(single.Period);
+        Assert.Null(single.Index);
+    }
+
+    [Fact]
+    public void The_values_in_a_range()
+    {
+        IntervalSet cosines = Inequality.Parse("cos(x) > 0").Solve();
+
+        Assert.Equal("[0, π / 2) U (3 * π / 2, 5 * π / 2)", cosines.Within(0, 10).Print());
+        Assert.Equal("[0, π] U {2 * π}", Inequality.Parse("sin(x) >= 0").Solve().Within(0, 2 * Math.PI).Print());
+        Assert.Equal("(2 * π * k, π + 2 * π * k) if k >= 0 and k <= 159154, k in Z", Inequality.Parse("sin(x) > 0").Solve().Within(0, 1e6).Print());
+    }
+
+    [Fact]
+    public void Intersections_and_unions()
+    {
+        IntervalSet small = Inequality.Parse("x^2 < 4").Solve();
+        IntervalSet positive = Inequality.Parse("x > 1").Solve();
+
+        Assert.Equal("(1, 2)", small.Intersect(positive).Print());
+        Assert.Equal("(-inf, 1]", Inequality.Parse("x < 0").Solve().Union(Inequality.Parse("x^2 <= 1").Solve()).Print());
+
+        IntervalSet sines = Inequality.Parse("sin(x) > 0").Solve();
+        IntervalSet cosines = Inequality.Parse("cos(x) > 0").Solve();
+        Assert.Equal("(2 * π * k, π / 2 + 2 * π * k), k in Z", sines.Intersect(cosines).Print());
+        Assert.Equal("(-π / 2 + 2 * π * k, π + 2 * π * k), k in Z", sines.Union(cosines).Print());
+        Assert.Equal("(-5, -3 * π / 2) U (-π / 2, π / 2) U (3 * π / 2, 5)", cosines.Intersect(Inequality.Parse("x^2 < 25").Solve()).Print());
+
+        Assert.Throws<ArgumentException>(() => positive.Intersect(Inequality.Parse("y > 1").Solve()));
+    }
+
+    [Fact]
+    public void Parameters()
+    {
+        Assert.Equal("(b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0", Docs.Held("a*x > b", "x"));
+        Assert.Equal("(-inf, -sqrt(a)) U (sqrt(a), inf) if a >= 0; (-inf, inf) if a < 0", Docs.Held("x^2 > a", "x"));
+        Assert.Equal("[a, b] if a <= b; [b, a] if a > b", Docs.Held("(x - a)*(x - b) <= 0", "x"));
+        Assert.Equal("(ln(a), inf) if a > 0; (-inf, inf) if a <= 0", Docs.Held("exp(x) > a", "x"));
+        Assert.Equal("[0, a^2) if a >= 0", Docs.Held("sqrt(x) < a", "x"));
+
+        Interval first = Inequality.Parse("a*x > b").Solve("x").Intervals[0];
+        Assert.Equal("(b / a, inf) if a > 0", first.Print());
+        Assert.Equal("a > 0", first.Conditions[0].Print());
+
+        Assert.Equal("[-sqrt(-x^2 + 1), sqrt(-x^2 + 1)] if x >= -1 and x <= 1", Docs.Held("y^2 <= 1 - x^2", "y"));
+
+        Assert.Equal("(b / a, inf)", Docs.Held("a*x > b", "x", Assumptions.None.AssumePositive("a")));
+        Assert.Equal("{}", Docs.Held("x^2 < a", "x", Assumptions.None.AssumeNegative("a")));
+
+        Assert.Equal("(-a, 1) if a > -1", Inequality.Parse("x > -a").Solve("x").Intersect(Inequality.Parse("x < 1").Solve("x")).Print());
+        Assert.Equal("[a, b] if a <= b", Inequality.Parse("x >= a").Solve("x").Intersect(Inequality.Parse("x <= b").Solve("x")).Print());
+        Assert.Equal("(-a, 1] if a <= 0 and a > -1; [0, 1] if a > 0", Inequality.Parse("x + a > 0").Solve("x").Within(0, 1).Print());
+    }
+
+    [Fact]
+    public void As_numbers()
+    {
+        Assert.Equal("(1.1673039782614187, inf)", Inequality.Parse("x^5 - x - 1 > 0").SolveNumerically().Print());
+        Assert.Equal("(0.7390851332151607, 10]", Inequality.Parse("x - cos(x) > 0").SolveNumerically(-10, 10).Print());
+    }
+
+    [Fact]
+    public void Text_and_LaTeX()
+    {
+        Assert.Equal("\\left(-\\infty, -1\\right) \\cup \\left(1, \\infty\\right)", Inequality.Parse("x^2 - 1 > 0").Solve().ToLatex());
+        Assert.Equal("\\emptyset", Inequality.Parse("x^2 + 1 < 0").Solve().ToLatex());
+    }
 }
 
 public class SolvingLimitationsDocTests
@@ -519,9 +732,27 @@ public class SolvingLimitationsDocTests
     }
 
     [Fact]
+    public void Inequalities()
+    {
+        Assert.Equal("...", Docs.Held("x^5 - x - 1 > 0"));
+        Assert.Equal("...", Docs.Held("x > cos(x)"));
+        Assert.Equal("...", Docs.Held("ln(x - 1) > ln(3 - x)"));
+        Assert.Equal("(1.1673039782614187, inf)", Inequality.Parse("x^5 - x - 1 > 0").SolveNumerically().Print());
+        Assert.Equal("(0.7390851332151607, 10]", Inequality.Parse("x > cos(x)").SolveNumerically(-10, 10).Print());
+        Assert.Equal("(2, 3)", Inequality.Parse("ln(x - 1) > ln(3 - x)").SolveNumerically(-10, 10).Print());
+
+        Assert.Equal("...", Docs.Held("floor(x) > 1"));
+        Assert.Equal("...", Docs.Held("sin(x) > a", "x"));
+        Assert.Equal("...", Inequality.Parse("cos(x) > 0").Solve("x").Intersect(Inequality.Parse("x < a").Solve("x")).Print());
+        Assert.Equal("(-a, inf) U (-inf, 1)", Inequality.Parse("x > -a").Solve("x").Union(Inequality.Parse("x < 1").Solve("x")).Print());
+    }
+
+    [Fact]
     public void Numeric_solutions()
     {
         Assert.Equal("{}", Equation.Parse("(x - cos(x))*(x - cos(x) - 1e-4) = 0").SolveNumerically(0, 1).Print());
+        Assert.Equal("[0, 1]", Inequality.Parse("(x - cos(x))*(x - cos(x) - 1e-4) > 0").SolveNumerically(0, 1).Print());
+        Assert.Equal("...", Inequality.Parse("sin(x) > 0").SolveNumerically().Print());
         Assert.Single(Equation.Parse("(x - cos(x))*(x - cos(x) - 1e-7) = 0").SolveNumerically(0, 1).Values);
         Assert.Equal("{-500000013.6409661, 0.7390851332151607}",
             Equation.Parse("exp(x)*(x - cos(x)) = 0").SolveNumerically(double.NegativeInfinity, double.PositiveInfinity).Print());

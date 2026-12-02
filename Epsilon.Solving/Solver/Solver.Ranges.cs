@@ -91,27 +91,8 @@ internal sealed partial class Solver
     // the scan to find them.
     private List<Solution>? Numbers(Solution family, double low, double high, Expr difference)
     {
-        double lower = double.NegativeInfinity, upper = double.PositiveInfinity;
-        var excluded = new HashSet<double>();
-        foreach (Condition condition in family.Conditions)
-        {
-            if (condition is not { Left: Variable { Name: var name }, Right: Constant { Value: { IsInteger: true } n } } || name != _index)
-                return null;
-            switch (condition.Comparison)
-            {
-                case Comparison.GreaterOrEqual:
-                    lower = n.ToDouble();
-                    break;
-                case Comparison.LessOrEqual:
-                    upper = n.ToDouble();
-                    break;
-                case Comparison.NotEqual:
-                    excluded.Add(n.ToDouble());
-                    break;
-                default:
-                    return null;
-            }
-        }
+        if (IndexBounds(family.Conditions, _index) is not var (lower, upper, excluded))
+            return null;
 
         double start = Number(family.Start).Real, period = Number(family.Period!).Real;
         double first = Math.Max(lower, Math.Ceiling((low - start) / period) - 1);
@@ -136,5 +117,34 @@ internal sealed partial class Solver
         }
 
         return values;
+    }
+
+    // The bounds the conditions of a family put on its index, k >= n and k <= m, and the values
+    // k != j leaves out; null where one is something else.
+    private static (double Lower, double Upper, HashSet<double> Excluded)? IndexBounds(IReadOnlyList<Condition> conditions, string index)
+    {
+        double lower = double.NegativeInfinity, upper = double.PositiveInfinity;
+        var excluded = new HashSet<double>();
+        foreach (Condition condition in conditions)
+        {
+            if (condition is not { Left: Variable { Name: var name }, Right: Constant { Value: { IsInteger: true } n } } || name != index)
+                return null;
+            switch (condition.Comparison)
+            {
+                case Comparison.GreaterOrEqual:
+                    lower = n.ToDouble();
+                    break;
+                case Comparison.LessOrEqual:
+                    upper = n.ToDouble();
+                    break;
+                case Comparison.NotEqual:
+                    excluded.Add(n.ToDouble());
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return (lower, upper, excluded);
     }
 }

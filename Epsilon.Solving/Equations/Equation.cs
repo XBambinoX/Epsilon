@@ -237,7 +237,7 @@ public sealed class Equation
     /// <inheritdoc/>
     public override string ToString() => Print();
 
-    private static void RequireRange(double from, double to)
+    internal static void RequireRange(double from, double to)
     {
         if (double.IsNaN(from) || double.IsNaN(to))
             throw new ArgumentException("A limit of the range is NaN.");
@@ -245,17 +245,19 @@ public sealed class Equation
             throw new ArgumentException(FormattableString.Invariant($"Expected the lower limit below the upper one, got [{from}, {to}]."));
     }
 
-    private void RequireOnly(string variable)
+    private void RequireOnly(string variable) => RequireOnly(Left, Right, variable);
+
+    internal static void RequireOnly(Expr left, Expr right, string variable)
     {
-        var others = new SortedSet<string>(Left.GetVariables(), StringComparer.Ordinal);
-        others.UnionWith(Right.GetVariables());
+        var others = new SortedSet<string>(left.GetVariables(), StringComparer.Ordinal);
+        others.UnionWith(right.GetVariables());
         others.Remove(variable);
         if (others.Count > 0)
             throw new InvalidOperationException(
                 $"Expected no variable but {variable}, found [{string.Join(", ", others)}]. Substitute numbers for the others first.");
     }
 
-    private static string SingleVariable(Expr left, Expr right)
+    internal static string SingleVariable(Expr left, Expr right)
     {
         var variables = new SortedSet<string>(left.GetVariables(), StringComparer.Ordinal);
         variables.UnionWith(right.GetVariables());
