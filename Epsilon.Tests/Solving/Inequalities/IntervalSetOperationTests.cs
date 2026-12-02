@@ -137,6 +137,81 @@ public class IntervalSetOperationTests
         Assert.Equal("{}", Intersected("1 < a", "x^2 < 0"));
     }
 
+    // A family in a single interval is the intervals wholly in it, as the family with its index
+    // bounded or one by one where the interval is bounded, and the parts across its ends.
+    [Theory]
+    [InlineData("cos(x) > 0", "x^2 < 10", "(-π / 2, π / 2)")]
+    [InlineData("cos(x) > 0", "x^2 < 100", "(-5 * π / 2, -3 * π / 2) U (-π / 2, π / 2) U (3 * π / 2, 5 * π / 2)")]
+    [InlineData("cos(x) >= 1", "x^2 < 50", "{-2 * π, 0, 2 * π}")]
+    [InlineData("sin(x) != 0", "x^2 <= 49", "[-7, -2 * π) U (-2 * π, -π) U (-π, 0) U (0, π) U (π, 2 * π) U (2 * π, 7]")]
+    [InlineData("cos(x) > 0", "x > 1", "(1, π / 2); (-π / 2 + 2 * π * k, π / 2 + 2 * π * k) if k >= 1, k in Z")]
+    [InlineData("cos(x) > 0", "x <= pi/2", "(-π / 2 + 2 * π * k, π / 2 + 2 * π * k) if k <= 0, k in Z")]
+    [InlineData("sin(x) >= 0", "x >= 0", "[2 * π * k, π + 2 * π * k] if k >= 0, k in Z")]
+    [InlineData("sin(x) >= 0", "x > 0", "(0, π]; [2 * π * k, π + 2 * π * k] if k >= 1, k in Z")]
+    [InlineData("sin(x) > 0", "x < 0", "(2 * π * k, π + 2 * π * k) if k <= -1, k in Z")]
+    [InlineData("cos(x) > 0", "x^2 >= 0", "(-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z")]
+    [InlineData("sin(x) > 0", "x^2 < 0", "{}")]
+    public void A_family_and_an_interval(string family, string single, string expected)
+    {
+        Assert.Equal(expected, Intersected(family, single));
+        Assert.Equal(expected, Intersected(single, family));
+    }
+
+    // Over a common period, as one family or a few.
+    [Theory]
+    [InlineData("cos(x) > 0", "sin(x) > 0", "(2 * π * k, π / 2 + 2 * π * k), k in Z")]
+    [InlineData("cos(x) > 0", "cos(x) >= 1", "{2 * π * k}, k in Z")]
+    [InlineData("sin(x) >= 0", "sin(x) <= 0", "{π * k}, k in Z")]
+    [InlineData("sin(x) > 0", "sin(x) < 0", "{}")]
+    [InlineData("tan(x) > 1", "sin(x) > 0", "(π / 4 + 2 * π * k, π / 2 + 2 * π * k), k in Z")]
+    [InlineData("cos(3x) > 0", "sin(2x) > 0", "(-5 * π / 6 + 2 * π * k, -π / 2 + 2 * π * k) U (2 * π * k, π / 6 + 2 * π * k), k in Z")]
+    public void The_values_in_two_families(string first, string second, string expected)
+    {
+        Assert.Equal(expected, Intersected(first, second));
+        Assert.Equal(expected, Intersected(second, first));
+    }
+
+    [Theory]
+    [InlineData("cos(x) > 0", "cos(x) <= 0", "(-inf, inf)")]
+    [InlineData("sin(x) > 0", "sin(x) < 0", "(π * k, π + π * k), k in Z")]
+    [InlineData("cos(x) > 0", "sin(x) > 0", "(-π / 2 + 2 * π * k, π + 2 * π * k), k in Z")]
+    [InlineData("sin(x) >= 0", "cos(x) >= 1", "[2 * π * k, π + 2 * π * k], k in Z")]
+    [InlineData("cos(x) >= 1", "cos(x) <= -1", "{π * k}, k in Z")]
+    [InlineData("cos(3x) > 0", "sin(2x) > 0", "(-π + 2 * π * k, -π / 2 + 2 * π * k) U (-π / 6 + 2 * π * k, π / 2 + 2 * π * k) U (π / 2 + 2 * π * k, 5 * π / 6 + 2 * π * k), k in Z")]
+    [InlineData("cos(x) > 0", "x > 0", "(0, inf) U (-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z")]
+    [InlineData("cos(x) > 0", "x^2 >= 0", "(-inf, inf)")]
+    public void Families_in_either(string first, string second, string expected)
+    {
+        Assert.Equal(expected, United(first, second));
+        Assert.Equal(expected, United(second, first));
+    }
+
+    [Fact]
+    public void A_family_with_its_index_bounded()
+    {
+        IntervalSet positive = Inequality.Parse("cos(x) > 0").Solve("x", Assumptions.None.AssumePositive("x"));
+
+        Assert.Equal("(0, π / 2) U (3 * π / 2, 5 * π / 2)", positive.Intersect(Solved("x < 10")).Print());
+        Assert.Equal("(0, π / 2); (2 * π * k, π / 2 + 2 * π * k) if k >= 1, k in Z", positive.Intersect(Solved("sin(x) > 0")).Print());
+        Assert.Equal(positive.Print(), positive.Intersect(positive).Print());
+        Assert.Equal(positive.Print(), positive.Union(positive).Print());
+    }
+
+    // Where a family and an interval can't be ordered, or two families have no common period,
+    // the family's bounds are one periodic condition: cos(x) > 0 for (-π / 2 + 2 * π * k, π / 2 + 2 * π * k).
+    [Fact]
+    public void A_family_that_cant_be_ordered_is_a_periodic_condition()
+    {
+        IntervalSet withParameter = Solved("cos(x) > 0").Intersect(Solved("x > a"));
+        Assert.Equal("...", withParameter.Print());
+        Assert.Equal(["cos(x) > 0", "x > a"], withParameter.Unsolved.Select(condition => condition.Print()));
+
+        IntervalSet incommensurable = Solved("sin(x) > 0").Intersect(Solved("sin(pi*x) > 0"));
+        Assert.False(incommensurable.IsComplete);
+        Assert.Equal(["cos(x - π / 2) > 0", "cos(π * (x - 1/2)) > 0"], incommensurable.Unsolved.Select(condition => condition.Print()));
+        Assert.Equal("cos(x + π / 2) >= -1/2", Solved("sin(x) <= 1/2").Intersect(Solved("x > a")).Unsolved[0].Print());
+    }
+
     [Fact]
     public void Latex()
     {
@@ -166,6 +241,12 @@ public class IntervalSetOperationTests
     [InlineData("x^2*(x - 5)^3/(x + 4)^2 < 0", "(3x - 1)/(x^2 + x + 1) >= x")]
     [InlineData("x^2*(x^2 - 1)^2 <= 0", "x^2 - 1 >= 0")]
     [InlineData("x^2 - 5x + 6 <= 0", "x^2 - 7x + 12 <= 0")]
+    [InlineData("cos(x) > 0", "x^2 < 30")]
+    [InlineData("sin(x) >= 0", "x > 1")]
+    [InlineData("cos(x) > 0", "sin(x) > 0")]
+    [InlineData("cos(3x) > 0", "sin(2x) > 0")]
+    [InlineData("tan(x) > 1", "sin(x) <= 1/2")]
+    [InlineData("cos(x) >= 1", "sin(x)^2 < 1/4")]
     public void The_operations_agree_with_the_inequalities(string first, string second)
     {
         Inequality a = Inequality.Parse(first), b = Inequality.Parse(second);
@@ -177,30 +258,9 @@ public class IntervalSetOperationTests
             .SelectMany(interval => new[] { interval.Lower, interval.Upper }).OfType<Constant>().Select(end => end.Evaluate());
         foreach (double x in ends.Concat(Enumerable.Range(0, 1401).Select(i => -7.003 + i * 0.01)))
         {
-            bool inA = Holds(a, x), inB = Holds(b, x);
-            Assert.True((inA && inB) == Contains(both, x), $"{first} and {second} at x = {x}");
-            Assert.True((inA || inB) == Contains(either, x), $"{first} or {second} at x = {x}");
+            bool inA = Membership.Holds(a, x), inB = Membership.Holds(b, x);
+            Assert.True((inA && inB) == Membership.Contains(both, x), $"{first} and {second} at x = {x}");
+            Assert.True((inA || inB) == Membership.Contains(either, x), $"{first} or {second} at x = {x}");
         }
     }
-
-    // False where a side is undefined: the sets leave those points out.
-    private static bool Holds(Inequality inequality, double x)
-    {
-        double left = inequality.Left.Evaluate(("x", x)), right = inequality.Right.Evaluate(("x", x));
-        if (!double.IsFinite(left) || !double.IsFinite(right))
-            return false;
-        return inequality.Comparison switch
-        {
-            Comparison.Less => left < right,
-            Comparison.LessOrEqual => left <= right,
-            Comparison.Greater => left > right,
-            Comparison.GreaterOrEqual => left >= right,
-            _ => left != right,
-        };
-    }
-
-    private static bool Contains(IntervalSet solutions, double x) =>
-        solutions.Intervals.Any(interval =>
-            (interval.Lower is null || (interval.IncludesLower ? x >= interval.Lower.Evaluate() : x > interval.Lower.Evaluate()))
-            && (interval.Upper is null || (interval.IncludesUpper ? x <= interval.Upper.Evaluate() : x < interval.Upper.Evaluate())));
 }

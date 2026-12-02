@@ -7,6 +7,7 @@ internal sealed partial class Solver
 {
     internal IntervalSet Intersect(IntervalSet first, IntervalSet second)
     {
+        (first, second) = OnOneIndex(first, second);
         var unordered = new List<Condition>();
         List<Interval> intervals = Grouped(Intersected(first.Intervals, second.Intervals, unordered)!);
 
@@ -22,10 +23,21 @@ internal sealed partial class Solver
 
     internal IntervalSet Union(IntervalSet first, IntervalSet second)
     {
+        (first, second) = OnOneIndex(first, second);
         List<Interval> intervals = Grouped([.. first.Intervals, .. second.Intervals]);
         if (intervals.Find(interval => interval is { Lower: null, Upper: null, Conditions.Count: 0 }) is { } everything)
             return IntervalSet.Of(variable, [everything], []);
         return IntervalSet.Of(variable, intervals, [.. first.Unsolved.Concat(second.Unsolved).Distinct()]);
+    }
+
+    // The families of both sets with this solver's index, that of the first family in either.
+    private (IntervalSet, IntervalSet) OnOneIndex(IntervalSet first, IntervalSet second)
+    {
+        _index = first.Index ?? second.Index ?? _index;
+        IntervalSet Renamed(IntervalSet set) => set.Index is null || set.Index == _index
+            ? set
+            : IntervalSet.Of(variable, [.. set.Intervals.Select(interval => interval.Index is null ? interval : interval.Renamed(_index))], set.Unsolved);
+        return (Renamed(first), Renamed(second));
     }
 
     // The values in both, under the conditions of both; null where two ends can't be ordered, or
@@ -37,23 +49,189 @@ internal sealed partial class Solver
         {
             foreach (Interval b in second)
             {
-                if (Joint(a, b) is not { } conditions)
+                if (Joint(Others(a), Others(b)) is not { } conditions)
                     continue;
-                if (!Overlap(a, b, conditions, out Interval? overlap))
-                {
-                    if (unordered is null)
-                        return null;
+                if (Overlaps(a, b, conditions) is { } parts)
+                    intervals.AddRange(parts);
+                else if (unordered is null)
+                    return null;
+                else
                     unordered.AddRange([.. Bounds(a), .. Bounds(b)]);
-                }
-                else if (overlap is not null)
-                {
-                    intervals.Add(overlap);
-                }
             }
         }
 
         return intervals;
     }
+
+    // The conditions of an interval but those on the index of a family, which are its own.
+    private IReadOnlyList<Condition> Others(Interval interval) =>
+        interval.Index is null ? interval.Conditions : [.. interval.Conditions.Where(condition => !OnIndex(condition))];
+
+    // The values in a and b, under the conditions given and those on the index of a family; null
+    // where the ends can't be ordered.
+    private List<Interval>? Overlaps(Interval a, Interval b, List<Condition> conditions) => (a.Index, b.Index) switch
+    {
+        (null, null) => Overlap(a, b, conditions, out Interval? overlap) ? overlap is null ? [] : [overlap] : null,
+        (_, null) => Clipped(a, b, conditions),
+        (null, _) => Clipped(b, a, conditions),
+        _ => Crossed(a, b, conditions),
+    };
+
+    // The intervals of a family in a single one: those wholly in it as the family with its index
+    // bounded, or one by one where it has at most MaxListed of them, and the parts of those across
+    // its ends; null where the ends aren't numbers.
+    private List<Interval>? Clipped(Interval family, Interval single, List<Condition> conditions)
+    {
+        Expr lower = family.LowerStart!, upper = family.UpperStart!, period = family.Period!;
+        if (new[] { lower, upper, period, single.Lower, single.Upper }.Any(end => end is not null && end.GetVariables().Count > 0))
+            return null;
+        List<Condition> all = [.. conditions, .. family.Conditions.Where(OnIndex)];
+
+        // From the lower end of the single interval, the first index whose interval reaches into
+        // it and the first wholly in it; from the upper end, the last of each.
+        Rational? reaching = null, inside = null, lastReaching = null, lastInside = null;
+        if (single.Lower is { } a)
+        {
+            reaching = First(upper, period, a, order => order > 0 || order == 0 && family.IncludesUpper && single.IncludesLower);
+            inside = First(lower, period, a, order => order > 0 || order == 0 && (single.IncludesLower || !family.IncludesLower));
+            if (reaching is null || inside is null)
+                return null;
+        }
+
+        if (single.Upper is { } b)
+        {
+            Rational? beyond = First(lower, period, b, order => order > 0 || order == 0 && !(family.IncludesLower && single.IncludesUpper));
+            Rational? across = First(upper, period, b, order => order > 0 || order == 0 && family.IncludesUpper && !single.IncludesUpper);
+            if (beyond is null || across is null)
+                return null;
+            (lastReaching, lastInside) = (beyond - 1, across - 1);
+        }
+
+        var parts = new List<Interval>();
+        bool Add(Rational? from, Rational? to)
+        {
+            for (Rational? index = from; index <= to; index += 1)
+            {
+                if (Member(lower, family.IncludesLower, upper, family.IncludesUpper, period, index!.Value, all) is not { } member)
+                    continue;
+                if (!Overlap(member, single, [.. member.Conditions], out Interval? overlap))
+                    return false;
+                if (overlap is not null)
+                    parts.Add(overlap);
+            }
+
+            return true;
+        }
+
+        if (reaching is { } low && lastReaching is { } high && high - low < MaxListed)
+            return Add(low, high) ? parts : null;
+
+        // Only an interval or two can be across an end.
+        if (inside - reaching > 2 || lastReaching - lastInside > 2)
+            return null;
+
+        var k = new Variable(_index);
+        List<Condition> bounded = [.. all];
+        if (inside is { } fromInside)
+            bounded.Add(new Condition(k, Comparison.GreaterOrEqual, fromInside));
+        if (lastInside is { } toInside)
+            bounded.Add(new Condition(k, Comparison.LessOrEqual, toInside));
+        if (!Add(reaching, inside - 1))
+            return null;
+        if (Family(lower, family.IncludesLower, upper, family.IncludesUpper, period, bounded) is { } whole)
+            parts.Add(whole);
+        return Add(lastInside + 1, lastReaching) ? parts : null;
+    }
+
+    // The values in two families. Over a common period, an interval of one meets those of the other
+    // a few periods on or back the same way at every index. Bounds on an index are rays the
+    // intervals are cut to afterwards. Null where the periods have no common multiple, or the ends
+    // aren't numbers.
+    private List<Interval>? Crossed(Interval a, Interval b, List<Condition> conditions)
+    {
+        if (new[] { a.LowerStart!, a.UpperStart!, a.Period!, b.LowerStart!, b.UpperStart!, b.Period! }.Any(end => end.GetVariables().Count > 0)
+            || !IndexRay(a, out Interval? rayA) || !IndexRay(b, out Interval? rayB) || CommonPeriod([a.Period!, b.Period!]) is not { } common)
+            return null;
+
+        double length = common.Evaluate();
+        var families = new List<Interval>();
+        foreach (Interval x in Copies(a, common))
+        {
+            foreach (Interval y in Copies(b, common))
+            {
+                double from = Math.Floor((x.Lower!.Evaluate() - y.Upper!.Evaluate()) / length) - 1;
+                double to = Math.Ceiling((x.Upper!.Evaluate() - y.Lower!.Evaluate()) / length) + 1;
+                for (double steps = from; steps <= to; steps++)
+                {
+                    Expr shift = (steps * common).Simplify(assumptions);
+                    Interval moved = Within(y, (y.Lower! + shift).Simplify(assumptions), (y.Upper! + shift).Simplify(assumptions), []);
+                    if (!Overlap(x, moved, [], out Interval? overlap))
+                        return null;
+                    if (overlap is not null && Family(overlap.Lower!, overlap.IncludesLower, overlap.Upper!, overlap.IncludesUpper, common, conditions) is { } family)
+                        families.Add(family);
+                }
+            }
+        }
+
+        List<Interval>? cut = Grouped(families);
+        if (rayA is not null)
+            cut = Intersected(cut, [rayA]);
+        if (cut is not null && rayB is not null)
+            cut = Intersected(cut, [rayB]);
+        return cut;
+    }
+
+    // A family's bounds on its index, k >= 1 or k <= 3, as the ray its intervals there make up:
+    // [3 * π / 2, inf) for (-π / 2 + 2 * π * k, π / 2 + 2 * π * k) with k >= 1, closed where its
+    // intervals are; null without bounds, false where a condition on the index isn't such a bound.
+    private bool IndexRay(Interval family, out Interval? ray)
+    {
+        ray = null;
+        Rational? from = null, to = null;
+        foreach (Condition condition in family.Conditions.Where(OnIndex))
+        {
+            if (condition is not { Left: Variable, Right: Constant { Value: var n } })
+                return false;
+            switch (condition.Comparison)
+            {
+                case Comparison.GreaterOrEqual:
+                    from = n;
+                    break;
+                case Comparison.LessOrEqual:
+                    to = n;
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        if (from is not null || to is not null)
+        {
+            Expr? lower = from is { } first ? (family.LowerStart! + first * family.Period!).Simplify(assumptions) : null;
+            Expr? upper = to is { } last ? (family.UpperStart! + last * family.Period!).Simplify(assumptions) : null;
+            ray = new Interval(lower, family.IncludesLower, upper, family.IncludesUpper, []);
+        }
+
+        return true;
+    }
+
+    // The intervals of a family at index 0 that start the common period, a multiple of its own.
+    private List<Interval> Copies(Interval family, Expr common)
+    {
+        var copies = new List<Interval>();
+        var times = (int)((Constant)Ratio(common, family.Period!)).Value.ToDouble();
+        for (int i = 0; i < times; i++)
+        {
+            Expr shift = (i * family.Period!).Simplify(assumptions);
+            copies.Add(Within(family, (family.LowerStart! + shift).Simplify(assumptions), (family.UpperStart! + shift).Simplify(assumptions), []));
+        }
+
+        return copies;
+    }
+
+    // A single interval with the ends of another between other values.
+    private static Interval Within(Interval like, Expr lower, Expr upper, IReadOnlyList<Condition> conditions) =>
+        lower.Equals(upper) ? Interval.Point(lower, conditions) : new Interval(lower, like.IncludesLower, upper, like.IncludesUpper, conditions);
 
     // Whether the ends of a and b can be ordered, and then the values in both; null where there are none.
     private bool Overlap(Interval a, Interval b, List<Condition> conditions, out Interval? overlap)
@@ -73,14 +251,14 @@ internal sealed partial class Solver
         return true;
     }
 
-    // The conditions of both intervals, null where they can't hold together.
-    private List<Condition>? Joint(Interval a, Interval b)
+    // The conditions of both, null where they can't hold together.
+    private List<Condition>? Joint(IReadOnlyList<Condition> a, IReadOnlyList<Condition> b)
     {
-        if (b.Conditions.Count == 0)
-            return [.. a.Conditions];
-        if (a.Conditions.Count == 0)
-            return [.. b.Conditions];
-        if (Needed([.. a.Conditions, .. b.Conditions]) is not { } needs)
+        if (b.Count == 0)
+            return [.. a];
+        if (a.Count == 0)
+            return [.. b];
+        if (Needed([.. a, .. b]) is not { } needs)
             return null;
         List<Condition> merged = Merged(needs);
         return Contradictory(merged) ? null : merged;
@@ -109,9 +287,21 @@ internal sealed partial class Solver
     }
 
     // The inequalities on the unknown that the ends of an interval state: x > 1 and x <= 2 for (1, 2].
+    // Those of a family as one periodic condition, cos(2 * π * (x - middle) / period) compared with
+    // cos(π * width / period), cos(x) > 0 for (-π / 2 + 2 * π * k, π / 2 + 2 * π * k); where only one
+    // end is in it, it holds at the other end too, and on any index.
     private List<Condition> Bounds(Interval interval)
     {
         var x = new Variable(variable);
+        if (interval.Period is { } period)
+        {
+            Expr middle = (interval.LowerStart! + interval.UpperStart!) / 2, width = interval.UpperStart! - interval.LowerStart!;
+            return [new Condition(
+                new Cos(2 * Expr.PI * (x - middle) / period).Simplify(assumptions),
+                interval.IncludesLower || interval.IncludesUpper ? Comparison.GreaterOrEqual : Comparison.Greater,
+                new Cos(Expr.PI * width / period).Simplify(assumptions))];
+        }
+
         var bounds = new List<Condition>();
         if (interval.Lower is { } lower)
             bounds.Add(new Condition(x, interval.IncludesLower ? Comparison.GreaterOrEqual : Comparison.Greater, lower));
@@ -121,8 +311,9 @@ internal sealed partial class Solver
     }
 
     // The intervals with the same conditions together, in the order those first come, each group
-    // in ascending order and those in it that overlap or touch as one; a group whose ends can't all
-    // be ordered stays as it is.
+    // in ascending order and those in it that overlap or touch as one, the families after the
+    // single ones; a group whose ends can't all be ordered stays as it is. Families that cover the
+    // line are every value, and the single intervals with them nothing more.
     private List<Interval> Grouped(List<Interval> intervals)
     {
         var groups = new List<List<Interval>>();
@@ -134,7 +325,72 @@ internal sealed partial class Solver
                 groups.Add([interval]);
         }
 
-        return [.. groups.SelectMany(group => Joined(group) ?? group)];
+        return [.. groups.SelectMany(IEnumerable<Interval> (group) =>
+        {
+            List<Interval> singles = group.FindAll(interval => interval.Index is null), families = group.FindAll(interval => interval.Index is not null);
+            if (families.Count == 0)
+                return Joined(singles) ?? singles;
+            if (JoinedFamilies(families) is not { } joined)
+                return [.. Joined(singles) ?? singles, .. families.Where((family, i) => !families.Take(i).Any(earlier => Same(earlier, family)))];
+            if (joined is [{ Index: null } everything])
+                return [everything];
+            return [.. Joined(singles) ?? singles, .. joined];
+        })];
+    }
+
+    // Families with the same conditions, none on the index, as fewest: those whose intervals overlap
+    // or touch over a common period as one, or every value where they cover the line; null where
+    // they have no common period or the ends aren't numbers.
+    private List<Interval>? JoinedFamilies(List<Interval> families)
+    {
+        if (families.Any(family => family.Conditions.Any(OnIndex)
+            || new[] { family.LowerStart!, family.UpperStart!, family.Period! }.Any(end => end.GetVariables().Count > 0))
+            || CommonPeriod([.. families.Select(family => family.Period!)]) is not { } common)
+            return null;
+
+        // Each interval over the common period moved to start in [0, common), in ascending order.
+        var copies = new List<Interval>();
+        foreach (Interval copy in families.SelectMany(family => Copies(family, common)))
+        {
+            Expr quotient = Ratio(copy.Lower!, common);
+            Rational shift = quotient is Constant { Value: var q } ? q.Floor() : (Rational)Math.Floor(quotient.Evaluate());
+            copies.Add(Within(copy, (copy.Lower! - shift * common).Simplify(assumptions), (copy.Upper! - shift * common).Simplify(assumptions), []));
+        }
+
+        if (Joined(copies) is not { } joined)
+            return null;
+
+        // The last may reach round into the first ones a period on; no other can.
+        while (joined.Count > 1)
+        {
+            Interval last = joined[^1], next = joined[0];
+            Expr nextLower = (next.Lower! + common).Simplify(assumptions), nextUpper = (next.Upper! + common).Simplify(assumptions);
+            if (Order(nextLower, last.Upper!) is not int gap)
+                return null;
+            if (gap > 0 || gap == 0 && !next.IncludesLower && !last.IncludesUpper)
+                break;
+            if (Order(nextUpper, last.Upper!) is not int further)
+                return null;
+            if (further > 0 || further == 0 && next.IncludesUpper)
+                joined[^1] = new Interval(last.Lower, last.IncludesLower, nextUpper, next.IncludesUpper, []);
+            joined.RemoveAt(0);
+        }
+
+        IReadOnlyList<Condition> conditions = families[0].Conditions;
+        var result = new List<Interval>();
+        foreach (Interval interval in joined)
+        {
+            // Wider than the period, or as wide with an end in it, it covers the line.
+            if (Order((interval.Upper! - interval.Lower!).Simplify(assumptions), common) is not int wide)
+                return null;
+            if (wide > 0 || wide == 0 && (interval.IncludesLower || interval.IncludesUpper))
+                return [Interval.Everything(conditions)];
+            if (Family(interval.Lower!, interval.IncludesLower, interval.Upper!, interval.IncludesUpper, common, conditions) is not { } family)
+                return null;
+            result.Add(family);
+        }
+
+        return Sorted(Shortest(result, common));
     }
 
     // The intervals in ascending order, those that overlap or touch as one: [0, 1) and [1, 2] as

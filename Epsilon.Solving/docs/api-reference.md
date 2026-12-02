@@ -119,34 +119,38 @@ An inequality, left < right and the like, to solve for one of its variables.
 
 ### `IntervalSet` (sealed class)
 
-The solutions of an inequality in one unknown: intervals and single points, each with the
-conditions it holds under; and the parts that weren't solved.
+The solutions of an inequality in one unknown: intervals and single points, and families of them
+that repeat with a period, each with the conditions it holds under; and the parts that weren't solved.
 
 | Member | Description |
 |---|---|
 | `string Variable` | The unknown. |
-| `IReadOnlyList<Interval> Intervals` | The intervals and points, apart from one another and in ascending order where their ends can be ordered. |
-| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. The solutions not listed are among theirs: after `Intersect`, those of each set's own and the bounds of the parts whose ends couldn't be ordered. |
+| `IReadOnlyList<Interval> Intervals` | The intervals and points, apart from one another and in ascending order where their ends can be ordered; the families after the single ones. |
+| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. The solutions not listed are among theirs: after `Intersect`, those of each set's own and the bounds of the parts whose ends couldn't be ordered, a family's as one periodic condition, `cos(x) > 0`. |
 | `bool IsComplete` | Whether nothing is `Unsolved`. |
 | `bool IsEmpty` | Whether the inequality is known to have no solution. |
 | `bool IsEveryValue` | Whether every real value is a solution: the one interval (-inf, inf), possibly with conditions on the parameters. |
-| `IntervalSet Intersect(IntervalSet other, Assumptions? assumptions = null)` | The values in both, under the conditions of both: `(1, 2)` for x^2 < 4 and x > 1; none where the conditions can't hold together. Ends that can't be ordered, as -a and 1, leave the part between them unsolved, its bounds in `Unsolved`. The assumptions order the ends and decide the conditions. Throws `ArgumentException` for a set of another unknown. |
-| `IntervalSet Union(IntervalSet other, Assumptions? assumptions = null)` | The values in either: intervals that overlap or touch as one, `(-inf, 1]` for x < 0 and x^2 <= 1; those with different conditions, or with ends that can't be ordered, listed apart. Throws `ArgumentException` for a set of another unknown. |
-| `string Print()` | `(-inf, -1) U (1, inf)`, `{0} U [1, inf)`, `{-1, 0, 1}`, `{}`, `...`; conditions shared by intervals next to one another once after them, other groups after `;`. |
+| `IntervalSet Intersect(IntervalSet other, Assumptions? assumptions = null)` | The values in both, under the conditions of both: `(1, 2)` for x^2 < 4 and x > 1; none where the conditions can't hold together. A family in a single interval is the intervals wholly in it, listed where the interval is bounded, and the parts across its ends; two families meet over a common period. Ends that can't be ordered, as -a and 1, leave the part between them unsolved, its bounds in `Unsolved`. The assumptions order the ends and decide the conditions. Throws `ArgumentException` for a set of another unknown. |
+| `IntervalSet Union(IntervalSet other, Assumptions? assumptions = null)` | The values in either: intervals that overlap or touch as one, `(-inf, 1]` for x < 0 and x^2 <= 1, families too, over a common period; those with different conditions, or with ends that can't be ordered, listed apart. Throws `ArgumentException` for a set of another unknown. |
+| `string Print()` | `(-inf, -1) U (1, inf)`, `{0} U [1, inf)`, `{-1, 0, 1}`, `{}`, `...`; conditions shared by intervals next to one another once after them, other groups after `;`; the index of families once at the end: `(-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z`. |
 | `string ToLatex()` | The set in LaTeX, `\emptyset` for no solution. |
 
 ### `Interval` (sealed class)
 
-An interval of the real line, its ends included or not, possibly unbounded, or a single point;
-and the conditions it holds under.
+An interval of the real line, its ends included or not, possibly unbounded, or a single point; or
+a family of them that repeats with a period, as (-π / 2 + 2 * π * k, π / 2 + 2 * π * k) for every
+integer k; and the conditions it holds under.
 
 | Member | Description |
 |---|---|
-| `Expr? Lower` | The lower end; null where the interval is unbounded below. |
-| `Expr? Upper` | The upper end; null where the interval is unbounded above. |
+| `Expr? Lower` | The lower end; null where the interval is unbounded below. For a family, with `Index` in it. |
+| `Expr? Upper` | The upper end; null where the interval is unbounded above. For a family, with `Index` in it. |
 | `bool IncludesLower` | Whether the lower end belongs to the interval; false where it is unbounded. |
 | `bool IncludesUpper` | Whether the upper end belongs to the interval; false where it is unbounded. |
-| `bool IsPoint` | Whether the interval is a single point: `Lower` and `Upper` the same value, both included. |
-| `IReadOnlyList<Condition> Conditions` | What the interval needs to be a solution, on the parameters; empty if it always is. |
+| `bool IsPoint` | Whether the interval is a single point: `Lower` and `Upper` the same value, both included; `{2 * π * k}` for cos(x) >= 1. |
+| `Expr? Period` | For a family, how far apart its intervals are: `2 * π`. Null for a single interval. |
+| `string? Index` | For a family, the variable in its ends that takes every integer value. Null for a single interval. |
+| `IReadOnlyList<Condition> Conditions` | What the interval needs to be a solution, on the parameters; empty if it always is. For a family, also bounds on its index: `k >= 1`. |
+| `Interval? At(int index)` | The interval of a family at one value of its index, null where the bounds on the index leave it out; a single interval is itself. |
 | `string Print()` | `[1, inf)`, `(-inf, 2)`, `{0}`, `(b, inf) if a > 0`. |
 | `string ToLatex()` | The same in LaTeX. |

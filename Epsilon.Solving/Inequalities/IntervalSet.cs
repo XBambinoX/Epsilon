@@ -4,7 +4,8 @@ namespace Epsilon.Solving;
 
 /// <summary>
 /// The solutions of an inequality in one unknown: intervals of the real line and single points,
-/// each with the conditions it holds under; and the parts of the inequality that weren't solved, if any.
+/// and families of them that repeat with a period, each with the conditions it holds under; and
+/// the parts of the inequality that weren't solved, if any.
 /// </summary>
 public sealed class IntervalSet
 {
@@ -20,7 +21,8 @@ public sealed class IntervalSet
 
     /// <summary>
     /// The intervals and points, apart from one another and in ascending order where their ends
-    /// can be ordered, otherwise in the order they were found.
+    /// can be ordered, otherwise in the order they were found; the families after the single
+    /// ones, ordered by their ends at index 0.
     /// </summary>
     public IReadOnlyList<Interval> Intervals { get; }
 
@@ -78,14 +80,20 @@ public sealed class IntervalSet
     /// points next to one another, <c>{}</c> for no solution and <c>...</c> for solutions that
     /// weren't found. Conditions the intervals next to one another share are written once after
     /// them, and those with other conditions follow after a semicolon:
-    /// <c>(b / a, inf) if a &gt; 0; (-inf, b / a) if a &lt; 0</c>.
+    /// <c>(b / a, inf) if a &gt; 0; (-inf, b / a) if a &lt; 0</c>. Families name their index once
+    /// at the end: <c>(-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z</c>.
     /// </summary>
     public string Print() =>
-        Text(interval => interval.Text(value => value.Print()), "{", "}", " U ", "{}", "...", SolutionSet.ConditionsText);
+        Text(interval => interval.Text(value => value.Print()), "{", "}", " U ", "{}", "...", SolutionSet.ConditionsText)
+        + (Index is { } k ? ", " + k + " in Z" : "");
 
     /// <summary>The set in LaTeX: <c>\left(-\infty, -1\right) \cup \left(1, \infty\right)</c>, <c>\emptyset</c> for no solution.</summary>
     public string ToLatex() =>
-        Text(interval => interval.Latex(value => value.ToLatex()), "\\left\\{", "\\right\\}", " \\cup ", "\\emptyset", "\\ldots", SolutionSet.ConditionsLatex);
+        Text(interval => interval.Latex(value => value.ToLatex()), "\\left\\{", "\\right\\}", " \\cup ", "\\emptyset", "\\ldots", SolutionSet.ConditionsLatex)
+        + (Index is { } k ? ", " + k + " \\in \\mathbb{Z}" : "");
+
+    // The index of the families, the same for all of them.
+    internal string? Index => Intervals.Select(interval => interval.Index).FirstOrDefault(index => index is not null);
 
     /// <inheritdoc/>
     public override string ToString() => Print();

@@ -4,6 +4,13 @@ namespace Epsilon.Solving;
 
 internal sealed partial class Solver
 {
+    // More conditions on the domain than this aren't charted, as the points mark them in a long.
+    private const int MaxConditions = 63;
+
+    // A point of a chart, where the function is 0 if it is a root, and where the conditions of its
+    // domain in Ends, bit j for condition j, turn.
+    private readonly record struct ChartPoint(Expr Value, bool Root, long Ends);
+
     // A function of the unknown compared with 0, by its sign between the points where it is 0 or
     // its domain ends: continuous between them, it keeps one sign on each stretch, which a number
     // in it shows. A root where the sign doesn't change, as 0 of x^2, is a point of its own.
@@ -16,12 +23,12 @@ internal sealed partial class Solver
         // Without the sign assumed for the unknown, which would leave out roots that bound the
         // stretches the sign is taken on; the intervals are cut to it afterwards. A domain ends
         // where one of its conditions turns, at a root of its two sides being equal.
-        var points = new List<(Expr Value, bool Root)>();
-        if (SingleRoots(difference, 0) is not { } roots || roots.Any(root => !Inserted(points, root, marked: true)))
+        var points = new List<ChartPoint>();
+        if (defined.Count > MaxConditions || SingleRoots(difference, 0) is not { } roots || roots.Any(root => !Inserted(points, new(root, true, 0))))
             return null;
-        foreach (Condition condition in defined)
+        for (int j = 0; j < defined.Count; j++)
         {
-            if (SingleRoots(condition.Left, condition.Right) is not { } ends || ends.Any(end => !Inserted(points, end, marked: false)))
+            if (SingleRoots(defined[j].Left, defined[j].Right) is not { } ends || ends.Any(end => !Inserted(points, new(end, false, 1L << j))))
                 return null;
         }
 
@@ -30,14 +37,12 @@ internal sealed partial class Solver
         var holds = new List<bool>();
         for (int i = 0; i <= points.Count; i++)
         {
-            if (Sample(values, i) is not { } at || HoldsAt(new Constant(at), difference, defined, comparison) is not bool stretch)
+            if (Sample(values, i) is not { } at || HoldsAt(new ChartPoint(new Constant(at), false, 0), difference, defined, comparison) is not bool stretch)
                 return null;
             holds.Add(stretch);
             if (i == points.Count)
                 break;
-
-            // The solver keeps the roots in the domain.
-            if ((points[i].Root ? Holds(0, comparison) : HoldsAt(points[i].Value, difference, defined, comparison)) is not bool point)
+            if (HoldsAt(points[i], difference, defined, comparison) is not bool point)
                 return null;
             holds.Add(point);
         }
@@ -72,12 +77,12 @@ internal sealed partial class Solver
             return null;
         List<Condition> defined = Domain.Conditions(difference, variable, complex: false);
 
-        var points = new List<(Expr Value, bool Root)>();
-        if (SingleRoots(absolute.Argument, 0) is not { } roots || roots.Any(root => !Inserted(points, root, marked: false)))
+        var points = new List<ChartPoint>();
+        if (defined.Count > MaxConditions || SingleRoots(absolute.Argument, 0) is not { } roots || roots.Any(root => !Inserted(points, new(root, false, 0))))
             return null;
-        foreach (Condition condition in defined)
+        for (int j = 0; j < defined.Count; j++)
         {
-            if (SingleRoots(condition.Left, condition.Right) is not { } ends || ends.Any(end => !Inserted(points, end, marked: false)))
+            if (SingleRoots(defined[j].Left, defined[j].Right) is not { } ends || ends.Any(end => !Inserted(points, new(end, false, 1L << j))))
                 return null;
         }
 
@@ -86,7 +91,7 @@ internal sealed partial class Solver
         for (int i = 0; i <= points.Count; i++)
         {
             Rational? sample = Sample(values, i);
-            if (sample is not { } at || Defined(new Constant(at), defined) is not bool inside)
+            if (sample is not { } at || Defined(new ChartPoint(new Constant(at), false, 0), defined) is not bool inside)
                 return null;
             if (inside)
             {
@@ -104,7 +109,7 @@ internal sealed partial class Solver
 
             if (i == points.Count)
                 break;
-            if (HoldsAt(points[i].Value, difference, defined, comparison) is not bool point)
+            if (HoldsAt(points[i], difference, defined, comparison) is not bool point)
                 return null;
             if (point)
                 intervals.Add(Interval.Point(points[i].Value, []));
@@ -137,24 +142,30 @@ internal sealed partial class Solver
         : i == values.Length ? Whole(Math.Ceiling(values[^1] + Math.Max(1, Math.Abs(values[^1]))))
         : Between(values[i - 1], values[i]);
 
-    // Whether the unknown may be value: null where that isn't known. The conditions of the inner
-    // parts come first, so none is taken where its own parts are undefined.
-    private bool? Defined(Expr value, List<Condition> defined)
+    // Whether the unknown may be the point: null where that isn't known. The conditions of the
+    // inner parts come first, so none is taken where its own parts are undefined. Where a condition
+    // turns its sides are equal, which its value there, sin(π - asin(1/3)) - 1/3, may not show.
+    private bool? Defined(ChartPoint point, List<Condition> defined)
     {
-        foreach (Condition condition in defined)
+        for (int j = 0; j < defined.Count; j++)
         {
-            if (Decide(new Condition(condition.Left.Substitute(variable, value), condition.Comparison, condition.Right.Substitute(variable, value))) is not true and var met)
+            Condition condition = defined[j];
+            bool? met = (point.Ends >> j & 1) != 0
+                ? Holds(0, condition.Comparison)
+                : Decide(new Condition(condition.Left.Substitute(variable, point.Value), condition.Comparison, condition.Right.Substitute(variable, point.Value)));
+            if (met is not true)
                 return met;
         }
 
         return true;
     }
 
-    // Whether the inequality holds where the unknown is value: false where it is undefined there,
-    // null where that isn't known.
-    private bool? HoldsAt(Expr value, Expr difference, List<Condition> defined, Comparison comparison) =>
-        Defined(value, defined) is not true and var defines ? defines
-        : SignOf(difference.Substitute(variable, value).Simplify(assumptions)) is int sign ? Holds(sign, comparison) : null;
+    // Whether the inequality holds at the point: false where it is undefined there, null where
+    // that isn't known. The solver keeps the roots in the domain.
+    private bool? HoldsAt(ChartPoint point, Expr difference, List<Condition> defined, Comparison comparison) =>
+        point.Root ? Holds(0, comparison)
+        : Defined(point, defined) is not true and var defines ? defines
+        : SignOf(difference.Substitute(variable, point.Value).Simplify(assumptions)) is int sign ? Holds(sign, comparison) : null;
 
     // Whether expr is continuous wherever it is defined, so that its sign changes only at its roots
     // and where its domain ends: not with floor, ceiling, round or sign, which jump.

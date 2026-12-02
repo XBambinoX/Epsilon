@@ -9,7 +9,8 @@ public class FunctionInequalityTests
 
     private static string Printed(string inequality) => Solved(inequality).Print();
 
-    // Where the inequality is undefined is never in it: the domain ends are points of the chart too.
+    // Where the inequality is undefined is never in it: the domain ends are points of the chart too,
+    // in it as their condition says, which the value there, as 1e-16 for 2cos(2 * π / 9), may not.
     [Theory]
     [InlineData("sqrt(x) < 2", "[0, 4)")]
     [InlineData("sqrt(x) > -1", "[0, inf)")]
@@ -24,6 +25,7 @@ public class FunctionInequalityTests
     [InlineData("sqrt(x - 1) + sqrt(3 - x) > 1", "[1, 3]")]
     [InlineData("x^(1/3) > 1", "(1, inf)")]
     [InlineData("nthroot(x, 3) > -1", "(-1, inf)")]
+    [InlineData("sqrt(x^3 - 3x + 1) + 1 > 0", "[2cos(10 * π / 9), 2cos(4 * π / 9)] U [2cos(2 * π / 9), inf)")]
     public void Roots(string inequality, string expected)
     {
         IntervalSet solutions = Solved(inequality);
@@ -96,14 +98,14 @@ public class FunctionInequalityTests
     }
 
     // Functions that jump aren't charted; neither are those with roots the solver doesn't find,
-    // nor periodic ones with roots, yet.
+    // nor ones with infinitely many roots that aren't periodic.
     [Theory]
     [InlineData("floor(x) > 1")]
     [InlineData("sign(x) > 0")]
     [InlineData("round(x) <= 2")]
     [InlineData("ceiling(x) < 0")]
     [InlineData("exp(x) > x + 2")]
-    [InlineData("cos(x) > 0")]
+    [InlineData("x * cos(x) > 0")]
     public void What_isnt_charted_stays_unsolved(string inequality)
     {
         IntervalSet solutions = Solved(inequality);

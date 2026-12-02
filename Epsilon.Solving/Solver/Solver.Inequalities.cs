@@ -15,15 +15,16 @@ internal sealed partial class Solver
         if (intervals is not null && SignAssumed().FirstOrDefault() is { } sign)
             intervals = Intersected(intervals, Ray(sign));
 
+        // The families after the single intervals the cut leaves of some.
         return intervals is null
             ? IntervalSet.Of(variable, [], [new Condition(left, comparison, right)])
-            : IntervalSet.Of(variable, intervals, []);
+            : IntervalSet.Of(variable, [.. intervals.Where(interval => interval.Index is null), .. intervals.Where(interval => interval.Index is not null)], []);
     }
 
     private List<Interval>? Intervals(Expr left, Expr right, Expr difference, Comparison comparison) =>
         !difference.DependsOn(variable) ? WithoutUnknown(difference, comparison)
-        : comparison == Comparison.NotEqual ? Apart(left, right, difference) ?? Charted(difference, comparison) ?? Unfolded(difference, comparison)
-        : Bounded(difference, comparison) ?? Charted(difference, comparison) ?? Unfolded(difference, comparison);
+        : comparison == Comparison.NotEqual ? Apart(left, right, difference) ?? Charted(difference, comparison) ?? Periodic(difference, comparison) ?? Unfolded(difference, comparison)
+        : Bounded(difference, comparison) ?? Charted(difference, comparison) ?? Periodic(difference, comparison) ?? Unfolded(difference, comparison);
 
     // Without the unknown, the inequality holds for every value or for none, as the parameters decide.
     private List<Interval> WithoutUnknown(Expr difference, Comparison comparison)
@@ -91,28 +92,29 @@ internal sealed partial class Solver
     // The points in ascending order, or null where two can't be ordered.
     private List<Expr>? Ascending(List<Expr> points)
     {
-        var sorted = new List<(Expr Value, bool Root)>();
-        return points.All(point => Inserted(sorted, point, marked: false)) ? [.. sorted.Select(point => point.Value)] : null;
+        var sorted = new List<ChartPoint>();
+        return points.All(point => Inserted(sorted, new(point, false, 0))) ? [.. sorted.Select(point => point.Value)] : null;
     }
 
-    // Puts the point in its place among those in ascending order, once, marked if it is either
-    // time; false where it can't be ordered.
-    private bool Inserted(List<(Expr Value, bool Root)> sorted, Expr value, bool marked)
+    // Puts the point in its place among those in ascending order, once, with the marks of both
+    // where it is there already; false where it can't be ordered.
+    private bool Inserted(List<ChartPoint> sorted, ChartPoint point)
     {
         for (int at = sorted.Count; ; at--)
         {
-            int? order = at == 0 ? 1 : Order(value, sorted[at - 1].Value);
+            int? order = at == 0 ? 1 : Order(point.Value, sorted[at - 1].Value);
             if (order is null)
                 return false;
             if (order == 0)
             {
-                sorted[at - 1] = (sorted[at - 1].Value, sorted[at - 1].Root || marked);
+                ChartPoint there = sorted[at - 1];
+                sorted[at - 1] = there with { Root = there.Root || point.Root, Ends = there.Ends | point.Ends };
                 return true;
             }
 
             if (order > 0)
             {
-                sorted.Insert(at, (value, marked));
+                sorted.Insert(at, point);
                 return true;
             }
         }
