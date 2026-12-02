@@ -14,24 +14,6 @@
 derivatives and factoring - and a family of packages built on it, with no dependencies beyond
 the .NET base library.
 
-## Packages
-
-| Package | What it does | NuGet |
-|---|---|---|
-| [Epsilon](Epsilon.Core/README.md) | The core: expressions, parsing, exact simplification, differentiation, polynomial factoring, LaTeX output, compilation to fast delegates | [![NuGet](https://img.shields.io/nuget/v/Epsilon)](https://www.nuget.org/packages/Epsilon) |
-| [Epsilon.LinearAlgebra](Epsilon.LinearAlgebra/README.md) | Matrices and vectors of expressions, exact rationals or doubles: exact symbolic determinant, inverse and solve, exact elimination for rationals, LU, QR, Cholesky, eigenvalue and singular value decompositions and least squares for doubles, vector geometry; fixed-size vectors, matrices and quaternions with camera matrices for games and graphics; symbolic matrices compiled to fast delegates or C# source, Jacobians for kinematics | [![NuGet](https://img.shields.io/nuget/v/Epsilon.LinearAlgebra)](https://www.nuget.org/packages/Epsilon.LinearAlgebra) |
-| [Epsilon.Calculus](Epsilon.Calculus/README.md) | Gradients, divergence, curl and potentials, Hessians, Laplacians and the second-derivative test; series and exact limits; exact antiderivatives from a table of integrals, by substitution, by parts, by partial fractions and by the substitutions for trigonometric functions and square roots of quadratics; exact definite integrals, improper ones and classic integrals without an antiderivative included; line integrals; numeric definite integrals over infinite intervals and through singularities, with divergent integrals detected | [![NuGet](https://img.shields.io/nuget/v/Epsilon.Calculus)](https://www.nuget.org/packages/Epsilon.Calculus) |
-| [Epsilon.Solving](Epsilon.Solving/README.md) | Equations and inequalities in one unknown: exact solutions of polynomial and rational equations, in radicals up to the fourth degree, of equations with roots, exponentials, logarithms, trigonometric and hyperbolic functions, periodic ones as families of solutions, and of polynomials in one function of the unknown, with the other variables as parameters and the conditions on them; inequalities solved exactly as intervals and points, families of them for periodic functions and cases for parameters, with intersections and unions; numeric solutions where there is no formula, in a range of the real line or a rectangle of the complex plane | [![NuGet](https://img.shields.io/nuget/v/Epsilon.Solving)](https://www.nuget.org/packages/Epsilon.Solving) |
-
-Every package targets .NET 10, and the packages built on the core bring it with them:
-
-```bash
-dotnet add package Epsilon
-dotnet add package Epsilon.LinearAlgebra
-dotnet add package Epsilon.Calculus
-dotnet add package Epsilon.Solving
-```
-
 ## Core
 
 ```csharp
@@ -81,6 +63,10 @@ ExprParser.Parse("exp(-x^2)").IntegrateExact("x", double.NegativeInfinity, doubl
 ExprParser.Parse("ln(x)/sqrt(x)").Integrate(0, 1);             // -4
 ```
 
+`Integrate` finds 20.2% of the 72254 antiderivatives of the
+[Rubi test suite](https://github.com/RuleBasedIntegration/MathematicaSyntaxTestSuite), each
+checked numerically against the integrand.
+
 The [package README](Epsilon.Calculus/README.md) shows every feature; the
 [guides](Epsilon.Calculus/docs/README.md) and the
 [API reference](Epsilon.Calculus/docs/api-reference.md) cover it in detail.
@@ -104,6 +90,24 @@ Inequality.Parse("a*x > b").Solve("x").Print();                   // (b / a, inf
 The [package README](Epsilon.Solving/README.md) shows every feature; the
 [guides](Epsilon.Solving/docs/README.md) and the
 [API reference](Epsilon.Solving/docs/api-reference.md) cover it in detail.
+
+## Packages
+
+| Package | What it does | NuGet |
+|---|---|---|
+| [Epsilon](Epsilon.Core/README.md) | The core: expressions, parsing, exact simplification, differentiation, polynomial factoring, LaTeX output, compilation to fast delegates | [![NuGet](https://img.shields.io/nuget/v/Epsilon)](https://www.nuget.org/packages/Epsilon) |
+| [Epsilon.LinearAlgebra](Epsilon.LinearAlgebra/README.md) | Matrices and vectors of expressions, exact rationals or doubles: exact symbolic determinant, inverse and solve, exact elimination for rationals, LU, QR, Cholesky, eigenvalue and singular value decompositions and least squares for doubles, vector geometry; fixed-size vectors, matrices and quaternions with camera matrices for games and graphics; symbolic matrices compiled to fast delegates or C# source, Jacobians for kinematics | [![NuGet](https://img.shields.io/nuget/v/Epsilon.LinearAlgebra)](https://www.nuget.org/packages/Epsilon.LinearAlgebra) |
+| [Epsilon.Calculus](Epsilon.Calculus/README.md) | Gradients, divergence, curl and potentials, Hessians, Laplacians and the second-derivative test; series and exact limits; exact antiderivatives from a table of integrals, by substitution, by parts, by partial fractions and by the substitutions for trigonometric functions and square roots of quadratics; exact definite integrals, improper ones and classic integrals without an antiderivative included; line integrals; numeric definite integrals over infinite intervals and through singularities, with divergent integrals detected | [![NuGet](https://img.shields.io/nuget/v/Epsilon.Calculus)](https://www.nuget.org/packages/Epsilon.Calculus) |
+| [Epsilon.Solving](Epsilon.Solving/README.md) | Equations and inequalities in one unknown: exact solutions of polynomial and rational equations, in radicals up to the fourth degree, of equations with roots, exponentials, logarithms, trigonometric and hyperbolic functions, periodic ones as families of solutions, and of polynomials in one function of the unknown, with the other variables as parameters and the conditions on them; inequalities solved exactly as intervals and points, families of them for periodic functions and cases for parameters, with intersections and unions; numeric solutions where there is no formula, in a range of the real line or a rectangle of the complex plane | [![NuGet](https://img.shields.io/nuget/v/Epsilon.Solving)](https://www.nuget.org/packages/Epsilon.Solving) |
+
+Every package targets .NET 10, and the packages built on the core bring it with them:
+
+```bash
+dotnet add package Epsilon
+dotnet add package Epsilon.LinearAlgebra
+dotnet add package Epsilon.Calculus
+dotnet add package Epsilon.Solving
+```
 
 ## Design principles
 
