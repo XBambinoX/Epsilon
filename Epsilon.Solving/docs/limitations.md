@@ -1,12 +1,13 @@
 # Known limitations
 
-What version 1.0.0 of `Epsilon.Solving` doesn't do yet. Each example is checked by a test (in
+What version 1.1.0 of `Epsilon.Solving` doesn't do yet. Each example is checked by a test (in
 `Epsilon.Tests/Solving/DocsTests.cs`), so when a limitation is lifted this page is updated with
 it. The expressions have [limitations of their own](../../Epsilon.Core/docs/limitations.md).
 
 ## What is solved
 
-- **One equation in one unknown.** Inequalities and systems of equations aren't solved yet.
+- **One unknown.** Systems of equations aren't solved yet. Inequalities in one unknown combine
+  with `Intersect` and `Union`, but inequalities in several unknowns aren't solved together.
 - **Polynomials without a formula.** A quartic is solved only where its resolvent cubic has a
   rational root, and a polynomial of degree 5 or more only where it factors into polynomials of
   degree 4 or less: `x^4 + x + 1 = 0` and `x^5 - x - 1 = 0` stay unsolved, and
@@ -36,16 +37,36 @@ it. The expressions have [limitations of their own](../../Epsilon.Core/docs/limi
   depend on the parameters: `sin(a*x) = 0` within [0, 10] stays a family, with the bounds on
   its index as conditions.
 
+## Inequalities
+
+- **What the equation solver leaves.** The ends of the intervals are the solutions of the
+  equation, so an inequality whose equation isn't solved isn't solved either:
+  `x^5 - x - 1 > 0`, `x > cos(x)` and `ln(x - 1) > ln(3 - x)` give `...`.
+  [`SolveNumerically`](numeric-solutions.md#inequalities) solves them, the last two in a range.
+- **Functions that jump.** floor, ceiling, round and sign aren't solved: `floor(x) > 1` gives
+  `...`.
+- **Periodic inequalities with parameters** aren't solved: `sin(x) > a` gives `...`.
+- **A family and an end with a parameter.** Where `Intersect` meets them it can't split the
+  values into cases, and leaves both inequalities unsolved: `cos(x) > 0` and `x < a` give `...`.
+- **Unions with ends that can't be ordered** are listed apart: `x > -a` and `x < 1` give
+  `(-a, inf) U (-inf, 1)`, which is every value where a > -1.
+
 ## Numeric solutions
 
 - **Solutions closer together than a step of the scan can be missed.** Two solutions in one
   step, where the equation doesn't change sign between them, aren't found: x = cos(x) and
   x - cos(x) = 1e-4 together give nothing in [0, 1].
+- **The ends of an inequality are missed the same way.** Where the scan misses two roots, the
+  stretch between them is taken for the stretches around it: (x - cos(x))(x - cos(x) - 1e-4) > 0
+  gives all of [0, 1].
 - **Solutions closer than a millionth, relatively, are one.** x = cos(x) and
   x - cos(x) = 1e-7 give a single solution.
 - **Underflow can look like a solution.** Where a factor of the equation underflows to 0 in
   double precision, the scan of an infinite range can find a solution there: exp(x) is 0 for x
   below about -745, and exp(x)(x - cos(x)) = 0 on (-inf, inf) gives -500000013.6409661 next to
   0.7390851332151607.
+- **A family too many intervals to list leaves a numeric inequality unsolved.** Without a range
+  every family is too many, and in a range one with more than a million intervals:
+  `sin(x) > 0` gives `...`.
 - **The complex search has no completeness guarantee**: a solution is found only if some start
   of the grid converges to it.

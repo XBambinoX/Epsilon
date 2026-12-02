@@ -7,19 +7,22 @@
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/XBambinoX/Epsilon/blob/main/LICENSE.txt)
 
-**Equations for [Epsilon](https://www.nuget.org/packages/Epsilon).** Exact solutions of equations
-in one unknown: polynomials and rational equations, in radicals up to the fourth degree; roots of
-the unknown; exponentials, logarithms, trigonometric and hyperbolic functions undone by their
-inverses, with every branch, and periodic ones as families of solutions; polynomials in one
-function of the unknown. The other variables are parameters, and each solution comes with the
-conditions on them it needs. Numbers where there is no formula: every root of a polynomial, and
-the solutions in a range of the real line or a rectangle of the complex plane.
+**Equations and inequalities for [Epsilon](https://www.nuget.org/packages/Epsilon).** Exact
+solutions of equations in one unknown: polynomials and rational equations, in radicals up to the
+fourth degree; roots of the unknown; exponentials, logarithms, trigonometric and hyperbolic
+functions undone by their inverses, with every branch, and periodic ones as families of
+solutions; polynomials in one function of the unknown. The other variables are parameters, and
+each solution comes with the conditions on them it needs. Inequalities in one unknown, solved
+exactly as intervals and points, families of them for periodic functions, and cases for
+parameters. Numbers where there is no formula: every root of a polynomial, and the solutions in
+a range of the real line or a rectangle of the complex plane.
 
 ```csharp
 Equation.Parse("x^2 - 5x + 6 = 0").Solve().Print();              // {2, 3}
 Equation.Parse("sin(x) = 1/2").Solve().Print();                  // {π / 6 + 2 * π * k, 5 * π / 6 + 2 * π * k | k in Z}
 Equation.Parse("a*x = b").Solve("x").Print();                    // {b / a} if a != 0
 Equation.Parse("x^5 - x - 1 = 0").SolveNumerically().Print();    // {1.1673039782614187}
+Inequality.Parse("x^2 - 1 > 0").Solve().Print();                 // (-inf, -1) U (1, inf)
 ```
 
 ## Installation
@@ -52,6 +55,12 @@ sines.Within(0, 10).Print();   // {π / 6, 5 * π / 6, 13 * π / 6, 17 * π / 6}
 
 // Numbers where there is no formula
 Equation.Parse("x = cos(x)").SolveNumerically(-10, 10).Print();   // {0.7390851332151607}
+
+// Inequalities
+Inequality.Parse("(x + 1)/(x - 2) <= 0").Solve().Print();   // [-1, 2)
+Inequality.Parse("cos(x) > 0").Solve().Print();             // (-π / 2 + 2 * π * k, π / 2 + 2 * π * k), k in Z
+Inequality.Parse("a*x > b").Solve("x").Print();
+// (b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0
 ```
 
 ## Features
@@ -131,6 +140,25 @@ Equation.Parse("T = 2*pi*sqrt(L/g)").Solve("g").Print();   // {4π^2 * L / T^2} 
 Equation.Parse("x^2 = a").Solve("x", Assumptions.None.AssumePositive("a")).Print();   // {-sqrt(a), sqrt(a)}
 ```
 
+### Inequalities
+
+`Inequality.Parse` reads two expressions with `<`, `<=`, `>`, `>=` or `!=` between them. `Solve`
+gives an `IntervalSet`, the intervals and points where the inequality holds and both sides are
+defined. Periodic functions give families of intervals, and parameters give cases, each interval
+with the conditions it holds under. `Intersect`, `Union` and `Within` combine the sets and cut
+them to a range:
+
+```csharp
+Inequality.Parse("x^3 - 6x^2 + 11x - 6 >= 0").Solve().Print();   // [1, 2] U [3, inf)
+Inequality.Parse("sqrt(x + 2) > x").Solve().Print();             // [-2, 2)
+Inequality.Parse("x^2*(x - 1) >= 0").Solve().Print();            // {0} U [1, inf)
+Inequality.Parse("(x - a)*(x - b) <= 0").Solve("x").Print();     // [a, b] if a <= b; [b, a] if a > b
+
+IntervalSet cosines = Inequality.Parse("cos(x) > 0").Solve();
+cosines.Within(0, 10).Print();   // [0, π / 2) U (3 * π / 2, 5 * π / 2)
+Inequality.Parse("x^2 < 4").Solve().Intersect(Inequality.Parse("x > 1").Solve()).Print();   // (1, 2)
+```
+
 ### Numeric solutions
 
 `SolveNumerically` gives the solutions as numbers: the exact ones evaluated, the roots of
@@ -146,6 +174,13 @@ Equation.Parse("x^3 - x - 1 = 0").SolveComplexNumerically().Print();
 // {-0.662358978622373 - 0.5622795120623012i, -0.662358978622373 + 0.5622795120623012i, 1.324717957244746}
 ```
 
+For an inequality, `SolveNumerically` gives intervals with numbers for ends:
+
+```csharp
+Inequality.Parse("x^5 - x - 1 > 0").SolveNumerically().Print();         // (1.1673039782614187, inf)
+Inequality.Parse("x - cos(x) > 0").SolveNumerically(-10, 10).Print();   // (0.7390851332151607, 10]
+```
+
 ## Good to know
 
 - Names longer than one letter must be declared when parsing, all the names then:
@@ -153,8 +188,9 @@ Equation.Parse("x^3 - x - 1 = 0").SolveComplexNumerically().Print();
   letters, with `e` read as Euler's number and `i` as the imaginary unit. Names are
   [letters only](https://github.com/XBambinoX/Epsilon/blob/main/Epsilon.Core/docs/parsing.md),
   so `v0` is v times 0.
-- The solutions with parameters are those of the general case: a x = b is solved for a != 0,
-  and what happens at a = 0 isn't worked out.
+- The solutions of an equation with parameters are those of the general case: a x = b is solved
+  for a != 0, and what happens at a = 0 isn't worked out. An inequality is solved case by case,
+  and where none of its cases holds it has no solution.
 - `Solve` never gives a number that isn't exact. A polynomial without a formula, as x^5 - x - 1,
   stays unsolved there, and `SolveNumerically` gives its roots.
 - Without a range, `SolveNumerically` doesn't scan: an equation like x = cos(x) needs a range,

@@ -1,6 +1,6 @@
 # API reference
 
-Every public type and member of the `Epsilon.Solving` package, version 1.0.0.
+Every public type and member of the `Epsilon.Solving` package, version 1.1.0.
 All types are in the namespace `Epsilon.Solving`. Each entry has a one-line description; the
 [guides](README.md) explain the details, and your IDE shows the full XML documentation for every
 member.
@@ -17,7 +17,7 @@ here.
 The conditions on solutions are the core's `Condition`, with `Left`, `Comparison` and `Right`,
 and `Comparison` its enum: `Equal`, `NotEqual`, `Less`, `LessOrEqual`, `Greater`,
 `GreaterOrEqual`. The overloads without a variable solve for the only variable of the equation
-(x for one without any), and throw `InvalidOperationException` for more than one.
+or inequality (x for one without any), and throw `InvalidOperationException` for more than one.
 
 ---
 
