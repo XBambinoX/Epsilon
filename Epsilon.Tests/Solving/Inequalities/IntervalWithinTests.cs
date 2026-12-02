@@ -64,10 +64,13 @@ public class IntervalWithinTests
     {
         Assert.Equal("[0, 1]", Solved("x + a > 0", Assumptions.None.AssumePositive("a")).Within(0, 1).Print());
         Assert.Equal("(0, π / 2) U (3 * π / 2, 5 * π / 2)", Solved("cos(x) > 0", Assumptions.None.AssumePositive("x")).Within(-10, 10).Print());
+    }
 
-        IntervalSet unordered = Solved("x + a > 0").Within(0, 1);
-        Assert.Equal("...", unordered.Print());
-        Assert.Equal(["x > -a", "x >= 0", "x <= 1"], unordered.Unsolved.Select(condition => condition.Print()));
+    [Fact]
+    public void Ends_that_cant_be_ordered_split_into_the_cases_that_order_them()
+    {
+        Assert.Equal("(-a, 1] if a <= 0 and a > -1; [0, 1] if a > 0", Within("x + a > 0", "0", "1"));
+        Assert.Equal("[0, sqrt(a)) if a > 0 and a <= 1; [0, 1] if a > 1", Within("x^2 < a", "0", "1"));
     }
 
     [Theory]

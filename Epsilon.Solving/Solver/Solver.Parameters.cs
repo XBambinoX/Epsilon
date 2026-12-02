@@ -390,14 +390,22 @@ internal sealed partial class Solver
     // for a x - b > 0 if a = 0.
     private List<Interval>? Solved(Expr difference, Comparison comparison)
     {
+        difference = Assigned(difference, SimplifyMode.Strict)!;
+        return Intervals(difference, 0, difference, comparison);
+    }
+
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(e))]
+    private Expr? Assigned(Expr? e, SimplifyMode mode = SimplifyMode.Generic)
+    {
+        if (e is null)
+            return null;
         foreach (Condition condition in _context)
         {
             if (Substitution(condition) is var (name, value))
-                difference = difference.Substitute(name, value);
+                e = e.Substitute(name, value);
         }
 
-        difference = difference.Simplify(assumptions, SimplifyMode.Strict);
-        return Intervals(difference, 0, difference, comparison);
+        return e.Simplify(assumptions, mode);
     }
 
     // What an equation sets a parameter to, the first it is linear in with a number for a slope:
@@ -543,10 +551,11 @@ internal sealed partial class Solver
         return signing == Signing.Unknown ? null : (name, signing);
     }
 
-    // A condition tidied, as it is written for a case: a <= b for a - b <= 0.
+    // A condition tidied, as it is written for a case: a <= b for a - b <= 0, b <= -sqrt(a) for
+    // b + sqrt(a) <= 0.
     private Condition Relation(Condition condition)
     {
-        Condition tidied = Tidied(condition);
+        Condition tidied = Unscaled(Tidied(condition));
         if (tidied.Right is not Constant { Value.IsZero: true })
             return tidied;
         (Expr, Expr)? sides = tidied.Left switch
@@ -554,11 +563,35 @@ internal sealed partial class Solver
             Subtract difference => (difference.Left, difference.Right),
             Add { Right: Negate negation } sum => (sum.Left, negation.Argument),
             Add { Left: Negate negation } sum => (sum.Right, negation.Argument),
+            Add { Left: Variable, Right: not Variable } sum => (sum.Left, (-sum.Right).Simplify(assumptions)),
+            Add { Left: not Variable, Right: Variable } sum => (sum.Right, (-sum.Left).Simplify(assumptions)),
             _ => null,
         };
         return sides is var (left, right) && left.GetVariables().Count > 0 && right.GetVariables().Count > 0
             ? new Condition(left, tidied.Comparison, right)
             : tidied;
+    }
+
+    // A tidied condition without the factors of its left side whose sign is assumed, as Tidied
+    // takes off those that are numbers: b >= 0 for b / a >= 0 where a > 0.
+    private Condition Unscaled(Condition tidied)
+    {
+        int? Signed(Expr e) => e.GetVariables().Count > 0 && SignOf(e) is int known and not 0 ? known : null;
+        while (tidied.Right is Constant { Value.IsZero: true })
+        {
+            (Expr Inner, int Sign)? part = tidied.Left switch
+            {
+                Multiply product when product.Right.GetVariables().Count > 0 && Signed(product.Left) is int left => (product.Right, left),
+                Multiply product when product.Left.GetVariables().Count > 0 && Signed(product.Right) is int right => (product.Left, right),
+                Divide quotient when quotient.Numerator.GetVariables().Count > 0 && Signed(quotient.Denominator) is int below => (quotient.Numerator, below),
+                _ => null,
+            };
+            if (part is not var (inner, sign))
+                break;
+            tidied = Tidied(new Condition(inner, sign < 0 ? Flipped(tidied.Comparison) : tidied.Comparison, 0));
+        }
+
+        return tidied;
     }
 
     private static Condition Negated(Condition condition) => new(condition.Left, condition.Comparison switch
@@ -635,7 +668,7 @@ internal sealed partial class Solver
     // a + 1 >= 0; null where the number has no value.
     private (Expr Part, Comparison Comparison, double Number)? Normal(Condition condition)
     {
-        Condition tidied = Tidied(condition);
+        Condition tidied = Unscaled(Tidied(condition));
         Expr part = tidied.Left, number = tidied.Right;
         if (number.GetVariables().Count > 0)
             (part, number) = ((part - number).Simplify(assumptions), 0);

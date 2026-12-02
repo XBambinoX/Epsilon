@@ -86,6 +86,8 @@ public class ParametricInequalityTests
     [InlineData("exp(x) > -a^2", "(-inf, inf)")]
     [InlineData("sqrt(x)/a < 1", "[0, a^2) if a > 0; [0, inf) if a < 0")]
     [InlineData("(a - 1)*ln(x) > 0", "(1, inf) if a > 1; (0, 1) if a < 1")]
+    [InlineData("sqrt(x^2 - a) < 1", "(-sqrt(a + 1), -sqrt(a)] U [sqrt(a), sqrt(a + 1)) if a >= 0; (-sqrt(a + 1), sqrt(a + 1)) if a < 0 and a >= -1")]
+    [InlineData("abs(x^2 - a) < 1", "(-sqrt(a + 1), -sqrt(a - 1)) U (sqrt(a - 1), sqrt(a + 1)) if a >= 1; (-sqrt(a + 1), sqrt(a + 1)) if a < 1 and a >= -1")]
     public void A_root_logarithm_exponential_or_absolute_value_is_undone_in_cases(string inequality, string expected) =>
         Assert.Equal(expected, Printed(inequality));
 
@@ -95,7 +97,19 @@ public class ParametricInequalityTests
         Assert.Equal("(-sqrt(a), sqrt(a))", Solved("x^2 < a", assumptions: Assumptions.None.AssumePositive("a")).Print());
         Assert.Equal("{}", Solved("x^2 < a", assumptions: Assumptions.None.AssumeNegative("a")).Print());
         Assert.Equal("(b / a, inf) if a > 0; (-inf, b / a) if a < 0", Solved("a*x > b", assumptions: Assumptions.None.AssumeNonZero("a")).Print());
-        Assert.Equal("(0, sqrt(a)) if a >= 0", Solved("x^2 < a", assumptions: Assumptions.None.AssumePositive("x")).Print());
+    }
+
+    // The ray of the sign splits the cases further where it can't be ordered with their ends.
+    [Fact]
+    public void A_sign_assumed_for_the_unknown_takes_the_cases_that_order_it()
+    {
+        Assumptions positive = Assumptions.None.AssumePositive("x");
+
+        Assert.Equal("(0, sqrt(a)) if a >= 0", Solved("x^2 < a", assumptions: positive).Print());
+        Assert.Equal("(-a, inf) if a <= 0; (0, inf) if a > 0", Solved("x + a > 0", assumptions: positive).Print());
+        Assert.Equal(
+            "(b / a, inf) if a > 0 and b >= 0; (0, inf) if a > 0 and b < 0; (0, b / a) if a < 0 and b < 0; (0, inf) if a = 0 and b < 0",
+            Solved("a*x > b", assumptions: positive).Print());
     }
 
     [Theory]
@@ -131,22 +145,57 @@ public class ParametricInequalityTests
     [InlineData("ln(x) < a")]
     [InlineData("abs(x - a) >= b")]
     [InlineData("a*exp(x) > 1")]
+    [InlineData("sqrt(x^2 - a) < 1")]
+    [InlineData("abs(x^2 - a) < 1")]
     public void The_cases_are_where_the_inequality_holds(string text)
     {
         Inequality inequality = Inequality.Parse(text);
         IntervalSet solutions = inequality.Solve("x");
         Assert.True(solutions.IsComplete, solutions.Print());
+        Agrees(solutions, (a, b, x) => Holds(inequality, a, b, x), text);
+    }
 
+    [Theory]
+    [InlineData("x + a > 0", "x < 1")]
+    [InlineData("x > a", "x < b")]
+    [InlineData("x >= a", "x <= b")]
+    [InlineData("x^2 < a", "x > b")]
+    [InlineData("x^2 <= a", "x^2 >= b")]
+    [InlineData("(x - a)*(x - b) <= 0", "x > 0")]
+    [InlineData("sqrt(x) < a", "x != b")]
+    public void Intersections_in_cases_are_where_both_hold(string first, string second)
+    {
+        Inequality one = Inequality.Parse(first), other = Inequality.Parse(second);
+        IntervalSet both = one.Solve("x").Intersect(other.Solve("x"));
+        Assert.True(both.IsComplete, both.Print());
+        Agrees(both, (a, b, x) => Holds(one, a, b, x) && Holds(other, a, b, x), first + " and " + second);
+    }
+
+    [Theory]
+    [InlineData("a*x > b")]
+    [InlineData("(x - a)*(x - b) <= 0")]
+    [InlineData("x + a > 0")]
+    [InlineData("x^2 > a")]
+    public void A_sign_assumed_for_the_unknown_cuts_every_case(string text)
+    {
+        Inequality inequality = Inequality.Parse(text);
+        IntervalSet solutions = inequality.Solve("x", Assumptions.None.AssumePositive("x"));
+        Assert.True(solutions.IsComplete, solutions.Print());
+        Agrees(solutions, (a, b, x) => x > 0 && Holds(inequality, a, b, x), text);
+    }
+
+    // For each value of the parameters, at points between quarters and at the quarters, where ends of the intervals are.
+    private static void Agrees(IntervalSet solutions, Func<double, double, double, bool> holds, string text)
+    {
         double[] values = [-2, -1, 0, 0.5, 1, 2];
         foreach (double a in values)
         {
             foreach (double b in values)
             {
-                // Points between quarters, and the quarters, where ends of the intervals are.
                 for (double x = -5.0025; x <= 5; x += 0.125)
                 {
                     foreach (double at in (double[])[x, Math.Round(x * 4) / 4])
-                        Assert.True(Holds(inequality, a, b, at) == Contains(solutions, a, b, at), $"{text} at a = {a}, b = {b}, x = {at}");
+                        Assert.True(holds(a, b, at) == Contains(solutions, a, b, at), $"{text} at a = {a}, b = {b}, x = {at}: {solutions.Print()}");
                 }
             }
         }

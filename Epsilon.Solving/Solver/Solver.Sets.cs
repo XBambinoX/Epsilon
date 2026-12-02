@@ -45,8 +45,9 @@ internal sealed partial class Solver
         return (Renamed(first), Renamed(second));
     }
 
-    // The values in both, under the conditions of both; null where two ends can't be ordered, or
-    // with unordered, the bounds of those two intervals added to it in place of their overlap.
+    // The values in both, under the conditions of both, and where two ends can't be ordered, in the
+    // cases that order them; null where those aren't found either, or with unordered, the bounds of
+    // those two intervals added to it in place of their overlap.
     private List<Interval>? Intersected(IReadOnlyList<Interval> first, IReadOnlyList<Interval> second, List<Condition>? unordered = null)
     {
         var intervals = new List<Interval>();
@@ -56,7 +57,7 @@ internal sealed partial class Solver
             {
                 if (Joint(Others(a), Others(b)) is not { } conditions)
                     continue;
-                if (Overlaps(a, b, conditions) is { } parts)
+                if ((Overlaps(a, b, conditions) ?? OverlapInCases(a, b, conditions)) is { } parts)
                     intervals.AddRange(parts);
                 else if (unordered is null)
                     return null;
@@ -264,6 +265,38 @@ internal sealed partial class Solver
         }
 
         return true;
+    }
+
+    // The values in two single intervals whose ends can't be ordered, in the cases that order them,
+    // solved under the conditions of both: (-a, inf) and [0, 1] are (-a, 1] if a <= 0 and a > -1,
+    // and [0, 1] if a > 0. Null where those aren't found.
+    private List<Interval>? OverlapInCases(Interval a, Interval b, List<Condition> conditions) =>
+        a.Index is null && b.Index is null ? InCase(conditions, solver => solver.OverlapOrdered(a.With([]), b.With([]))) : null;
+
+    private List<Interval>? OverlapOrdered(Interval a, Interval b)
+    {
+        a = new Interval(Assigned(a.Lower), a.IncludesLower, Assigned(a.Upper), a.IncludesUpper, []);
+        b = new Interval(Assigned(b.Lower), b.IncludesLower, Assigned(b.Upper), b.IncludesUpper, []);
+        if (Overlap(a, b, [], out Interval? overlap))
+            return overlap is null ? [] : [overlap];
+        return Cases(solver => solver.OverlapOrdered(a, b), OrderCases(a, b));
+    }
+
+    // The two cases that order the first two ends Overlap can't, the lower ends, the upper ones or
+    // the inner two of those, each with the case where they are the same folded into the one that
+    // gives its values: of (-a, inf) and [0, 1], -a >= 0, where the open end is the inner one, and -a < 0.
+    private IReadOnlyList<Condition>[] OrderCases(Interval a, Interval b)
+    {
+        static IReadOnlyList<Condition>[] Two(Expr p, Comparison comparison, Expr q) =>
+            [[new Condition(p, comparison, q)], [Negated(new Condition(p, comparison, q))]];
+
+        if (Inner(a.Lower, a.IncludesLower, b.Lower, b.IncludesLower, lower: true) is not bool lower)
+            return Two(a.Lower!, !a.IncludesLower || b.IncludesLower ? Comparison.GreaterOrEqual : Comparison.Greater, b.Lower!);
+        if (Inner(a.Upper, a.IncludesUpper, b.Upper, b.IncludesUpper, lower: false) is not bool upper)
+            return Two(a.Upper!, !a.IncludesUpper || b.IncludesUpper ? Comparison.LessOrEqual : Comparison.Less, b.Upper!);
+
+        Interval low = lower ? a : b, high = upper ? a : b;
+        return Two(low.Lower!, low.IncludesLower && high.IncludesUpper ? Comparison.LessOrEqual : Comparison.Less, high.Upper!);
     }
 
     // Whether a is the inner of two lower ends, the higher, or of two upper ends, the lower; at the

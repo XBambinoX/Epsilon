@@ -34,7 +34,8 @@ public sealed class IntervalSet
     /// The inequalities, in the unknown, whose solutions aren't listed and weren't found: empty if
     /// every solution is listed. Solutions of the set that aren't listed are among theirs: after
     /// <see cref="Intersect"/>, those of each set's own, and the bounds of the parts whose ends
-    /// couldn't be ordered, x &gt; -a and x &lt; 1 for (-a, inf) and (-inf, 1).
+    /// couldn't be ordered, not even in cases, as those of a family and of an interval with a
+    /// parameter: cos(x) &gt; 0 and x &gt; a.
     /// </summary>
     public IReadOnlyList<Condition> Unsolved { get; }
 
@@ -53,8 +54,10 @@ public sealed class IntervalSet
     /// <summary>
     /// The values in both sets, under the conditions of both: <c>(1, 2)</c> for the solutions of
     /// x^2 &lt; 4 and of x &gt; 1, <c>{}</c> where conditions can't hold together, as a &gt; 1 and
-    /// a &lt; 0. Where two ends can't be ordered, as -a and 1 for a parameter a, the part between
-    /// them isn't listed and its bounds are <see cref="Unsolved"/>.
+    /// a &lt; 0. Where two ends can't be ordered, as -a and 1 for a parameter a, the values are
+    /// split into the cases that order them, <c>(-a, 1) if a &gt; -1</c> for x &gt; -a and
+    /// x &lt; 1; where those aren't found, as for a family, the part between them isn't listed and
+    /// its bounds are <see cref="Unsolved"/>.
     /// </summary>
     /// <param name="other">Solutions for the same unknown.</param>
     /// <param name="assumptions">What is known about the parameters, to order the ends and decide the conditions.</param>
@@ -77,7 +80,7 @@ public sealed class IntervalSet
     /// <c>[0, π / 2) U (3 * π / 2, 5 * π / 2)</c>, and with more than 10000 of them, the family
     /// with bounds on its index. An end too close to one of the range to tell from it counts as at
     /// it, so 2 * π is in [0, 2 * Math.PI]. The assumptions the set was found under order the ends;
-    /// where they can't be ordered, the part between them is <see cref="Unsolved"/>, as with <see cref="Intersect"/>.
+    /// where they can't be, the values are split into the cases that order them, as with <see cref="Intersect"/>.
     /// </summary>
     /// <param name="from">The lower end, a real number: 0, 1.5, -2 * Expr.PI.</param>
     /// <param name="to">The upper end.</param>

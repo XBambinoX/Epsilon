@@ -105,19 +105,28 @@ public class IntervalSetOperationTests
         Assert.Equal("(0, inf)", Intersected("x + a > 0", "x > 0", positive));
     }
 
-    // Without them, the part between two ends that can't be ordered isn't listed: its bounds are unsolved.
-    [Fact]
-    public void Ends_that_cant_be_ordered()
+    // Without them, two ends that can't be ordered split the values into the cases that order them,
+    // where ends that come together leave the same values in one of them: [a, b] is {a} at a = b.
+    [Theory]
+    [InlineData("x + a > 0", "x < 1", "(-a, 1) if a > -1")]
+    [InlineData("x > a", "x < b", "(a, b) if a < b")]
+    [InlineData("x >= a", "x <= b", "[a, b] if a <= b")]
+    [InlineData("x > a", "x >= 0", "(a, inf) if a >= 0; [0, inf) if a < 0")]
+    [InlineData("x^2 < a", "x > b", "(-sqrt(a), sqrt(a)) if a >= 0 and b <= -sqrt(a); (b, sqrt(a)) if a >= 0 and b > -sqrt(a) and b < sqrt(a)")]
+    public void Ends_that_cant_be_ordered_split_into_the_cases_that_order_them(string first, string second, string expected)
     {
-        IntervalSet both = Solved("x + a > 0").Intersect(Solved("x < 1"));
+        IntervalSet both = Solved(first).Intersect(Solved(second));
 
-        Assert.False(both.IsComplete);
-        Assert.Empty(both.Intervals);
-        Assert.Equal(["x > -a", "x < 1"], both.Unsolved.Select(condition => condition.Print()));
-        Assert.Equal("...", both.Print());
+        Assert.True(both.IsComplete);
+        Assert.Equal(expected, both.Print());
+    }
 
-        // A union is the intervals themselves, whether or not they overlap.
+    // A union is the intervals themselves, whether or not they overlap.
+    [Fact]
+    public void A_union_with_ends_that_cant_be_ordered()
+    {
         IntervalSet either = Solved("x + a > 0").Union(Solved("x < 1"));
+
         Assert.True(either.IsComplete);
         Assert.Equal("(-a, inf) U (-inf, 1)", either.Print());
     }
