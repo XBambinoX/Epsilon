@@ -114,6 +114,8 @@ An inequality, left < right and the like, to solve for one of its variables.
 | `Expr Right` | The right side. |
 | `static Inequality Parse(string input, params string[] variableNames)` | Two expressions in the syntax of `ExprParser.Parse` with `<`, `<=`, `>`, `>=` or `!=` between them. Throws `FormatException` without a comparison, with two, with `=` alone, or for a malformed side, with positions counted from the start of the whole input. |
 | `IntervalSet Solve()` / `Solve(string variable, Assumptions? assumptions = null)` | The real solutions, exact, as intervals and points. The other variables are parameters, the solutions given in the cases they make: `(b / a, inf) if a > 0; (-inf, b / a) if a < 0; (-inf, inf) if a = 0 and b < 0` for a x > b, `(-sqrt(a), sqrt(a)) if a >= 0` for x^2 < a. An assumption about the sign of the unknown leaves out the values that don't meet it. |
+| `NumericIntervalSet SolveNumerically()` / `SolveNumerically(string variable, Assumptions? assumptions = null)` | The real solutions as intervals with numbers for ends: the exact ones evaluated, and those whose ends are roots of a polynomial without a formula, `(1.1673039782614187, inf)` for x^5 - x - 1 > 0. A family of intervals leaves the inequality unsolved. Throws `InvalidOperationException` for a variable other than the unknown. |
+| `NumericIntervalSet SolveNumerically(double from, double to)` / `SolveNumerically(string variable, double from, double to, Assumptions? assumptions = null)` | The real solutions in [from, to], the limits possibly infinite: those above, the intervals of each family there one by one, and where the ends are roots of the rest, those found by a scan, `(0.7390851332151607, 10]` for x - cos(x) > 0 in [-10, 10]. A family with more than a million intervals in the range leaves the inequality unsolved. Throws `ArgumentException` for a NaN limit or from not below to. |
 | `string Print()` | The inequality as text: `x^2 - 1 <= 0`. |
 | `string ToLatex()` | The inequality in LaTeX. |
 
@@ -155,3 +157,33 @@ integer k; and the conditions it holds under.
 | `Interval? At(int index)` | The interval of a family at one value of its index, null where the bounds on the index leave it out; a single interval is itself. |
 | `string Print()` | `[1, inf)`, `(-inf, 2)`, `{0}`, `(b, inf) if a > 0`. |
 | `string ToLatex()` | The same in LaTeX. |
+
+### `NumericIntervalSet` (sealed class)
+
+The solutions of an inequality in one unknown as intervals and points with numbers for ends.
+
+| Member | Description |
+|---|---|
+| `string Variable` | The unknown. |
+| `IReadOnlyList<NumericInterval> Intervals` | The intervals and points, apart from one another, in ascending order. |
+| `IReadOnlyList<Condition> Unsolved` | The inequalities in the unknown whose solutions weren't found; empty if every solution is listed. The solutions not listed are among theirs. |
+| `bool IsComplete` | Whether nothing is `Unsolved`. |
+| `bool IsEmpty` | Whether the inequality is known to have no solution. |
+| `bool IsEveryValue` | Whether every real value is a solution: the one interval (-inf, inf). |
+| `bool Contains(double value)` | Whether the value is in one of the intervals. |
+| `string Print()` | `(-inf, 1.1673039782614187)`, `[0, 0.7390851332151607) U (2, inf)`, `{-1, 0, 1}` for points next to one another, `{}`, `...`. |
+
+### `NumericInterval` (sealed class)
+
+An interval of the real line with numbers for ends, included or not, possibly unbounded, or a
+single point.
+
+| Member | Description |
+|---|---|
+| `double Lower` | The lower end; `double.NegativeInfinity` where the interval is unbounded below. |
+| `double Upper` | The upper end; `double.PositiveInfinity` where the interval is unbounded above. |
+| `bool IncludesLower` | Whether the lower end belongs to the interval; false where it is unbounded. |
+| `bool IncludesUpper` | Whether the upper end belongs to the interval; false where it is unbounded. |
+| `bool IsPoint` | Whether the interval is a single point, `Lower` and `Upper` the same number. |
+| `bool Contains(double value)` | Whether the value is in the interval. |
+| `string Print()` | `[0, 1.4142135623730951)`, `(-inf, 2]`, `{1}`. |

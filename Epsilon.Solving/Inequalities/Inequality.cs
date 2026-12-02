@@ -109,6 +109,62 @@ public sealed class Inequality
         return new Solver(variable, assumptions ?? Assumptions.None, complex: false).Solve(Left, Comparison, Right);
     }
 
+    /// <summary>Solves the inequality numerically for its only variable; see <see cref="SolveNumerically(string, Assumptions?)"/>.</summary>
+    /// <exception cref="InvalidOperationException">The inequality has more than one variable.</exception>
+    public NumericIntervalSet SolveNumerically() => SolveNumerically(Equation.SingleVariable(Left, Right));
+
+    /// <summary>
+    /// The solutions for <paramref name="variable"/> as intervals with numbers for ends: those
+    /// <see cref="Solve(string, Assumptions?)"/> finds, evaluated, and those whose ends are roots
+    /// of a polynomial it can't solve exactly, as x^5 - x - 1 &gt; 0 has (1.1673039782614187, inf).
+    /// A family of intervals, as sin(x) &gt; 0 has, is too many to list and leaves the inequality
+    /// <see cref="NumericIntervalSet.Unsolved"/>; the overload with a range lists those in it.
+    /// </summary>
+    /// <param name="variable">The unknown.</param>
+    /// <param name="assumptions">
+    /// What is known about the unknown: an assumption about its sign leaves out the values that
+    /// don't meet it.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The inequality has a variable other than <paramref name="variable"/>.</exception>
+    public NumericIntervalSet SolveNumerically(string variable, Assumptions? assumptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+        Equation.RequireOnly(Left, Right, variable);
+        return Solver.Numerically(variable, assumptions ?? Assumptions.None, Left, Comparison, Right, range: null);
+    }
+
+    /// <summary>Solves the inequality numerically in a range for its only variable; see <see cref="SolveNumerically(string, double, double, Assumptions?)"/>.</summary>
+    /// <exception cref="InvalidOperationException">The inequality has more than one variable.</exception>
+    public NumericIntervalSet SolveNumerically(double from, double to) => SolveNumerically(Equation.SingleVariable(Left, Right), from, to);
+
+    /// <summary>
+    /// The solutions for <paramref name="variable"/> in [<paramref name="from"/>, <paramref name="to"/>]
+    /// as intervals with numbers for ends: those of <see cref="SolveNumerically(string, Assumptions?)"/>
+    /// in the range, the intervals of each family in it, and where the ends are roots of parts it
+    /// doesn't solve, as x - cos(x) &gt; 0, those found by scanning the range for the roots.
+    /// Points where the inequality is undefined are never solutions.
+    /// </summary>
+    /// <remarks>
+    /// The scan steps through the range on a grid, finer where the inequality oscillates through
+    /// sines and cosines; roots closer together than a step can be missed. An infinite limit is
+    /// scanned through a change of variable, with steps that get longer far from 0. A family with
+    /// more than a million intervals in the range, or infinitely many, leaves the inequality
+    /// <see cref="NumericIntervalSet.Unsolved"/>.
+    /// </remarks>
+    /// <param name="variable">The unknown.</param>
+    /// <param name="from">The lower end of the range; may be -infinity.</param>
+    /// <param name="to">The upper end of the range; may be infinity.</param>
+    /// <param name="assumptions">What is known about the unknown, as for <see cref="SolveNumerically(string, Assumptions?)"/>.</param>
+    /// <exception cref="ArgumentException">A limit is NaN, or <paramref name="from"/> isn't less than <paramref name="to"/>.</exception>
+    /// <exception cref="InvalidOperationException">The inequality has a variable other than <paramref name="variable"/>.</exception>
+    public NumericIntervalSet SolveNumerically(string variable, double from, double to, Assumptions? assumptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(variable);
+        Equation.RequireRange(from, to);
+        Equation.RequireOnly(Left, Right, variable);
+        return Solver.Numerically(variable, assumptions ?? Assumptions.None, Left, Comparison, Right, (from, to));
+    }
+
     /// <summary>The inequality as text: <c>x^2 - 1 &lt;= 0</c>.</summary>
     public string Print() => new Condition(Left, Comparison, Right).Print();
 

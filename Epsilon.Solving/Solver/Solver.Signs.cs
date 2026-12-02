@@ -32,19 +32,26 @@ internal sealed partial class Solver
                 return null;
         }
 
+        if (!RangeEnds(points))
+            return null;
+
         // The stretches and the points between them in order: stretch 0, point 0, stretch 1, ...
         double[] values = [.. points.Select(point => point.Value.Evaluate())];
         var holds = new List<bool>();
         for (int i = 0; i <= points.Count; i++)
         {
-            if (Sample(values, i) is not { } at || HoldsAt(new ChartPoint(new Constant(at), false, 0), difference, defined, comparison) is not bool stretch)
+            if (Sample(values, i) is not { } at)
                 return null;
-            holds.Add(stretch);
+            bool? stretch = OutOfRange(at.ToDouble()) ? false : HoldsAt(new ChartPoint(new Constant(at), false, 0), difference, defined, comparison);
+            if (stretch is null)
+                return null;
+            holds.Add(stretch.Value);
             if (i == points.Count)
                 break;
-            if (HoldsAt(points[i], difference, defined, comparison) is not bool point)
+            bool? point = OutOfRange(values[i]) ? false : HoldsAt(points[i], difference, defined, comparison);
+            if (point is null)
                 return null;
-            holds.Add(point);
+            holds.Add(point.Value);
         }
 
         return Runs([.. points.Select(point => point.Value)], holds);
@@ -93,12 +100,15 @@ internal sealed partial class Solver
                 return null;
         }
 
+        if (!RangeEnds(points))
+            return null;
+
         double[] values = [.. points.Select(point => point.Value.Evaluate())];
         var intervals = new List<Interval>();
         for (int i = 0; i <= points.Count; i++)
         {
             Rational? sample = Sample(values, i);
-            if (sample is not { } at || Defined(new ChartPoint(new Constant(at), false, 0), defined) is not bool inside)
+            if (sample is not { } at || (OutOfRange(at.ToDouble()) ? false : Defined(new ChartPoint(new Constant(at), false, 0), defined)) is not bool inside)
                 return null;
             if (inside)
             {
@@ -116,7 +126,7 @@ internal sealed partial class Solver
 
             if (i == points.Count)
                 break;
-            if (HoldsAt(points[i], difference, defined, comparison) is not bool point)
+            if ((OutOfRange(values[i]) ? false : HoldsAt(points[i], difference, defined, comparison)) is not bool point)
                 return null;
             if (point)
                 intervals.Add(Interval.Point(points[i].Value, []));
@@ -187,11 +197,20 @@ internal sealed partial class Solver
         _ => false,
     };
 
+    // Solving numerically in a range, its ends are points of the chart, so that a stretch is
+    // wholly in it or out of it. Out of it, where the roots aren't known, nothing is a solution.
+    private bool RangeEnds(List<ChartPoint> points) =>
+        region is not var (low, high)
+        || ((double[])[low.Real, high.Real]).All(end => !double.IsFinite(end) || Inserted(points, new(new Constant(end), false, 0)));
+
+    private bool OutOfRange(double value) => region is var (low, high) && (value < low.Real || value > high.Real);
+
     // The real solutions of left = right, all of them single numbers; null where they aren't, or
-    // aren't all found.
+    // aren't all found. Numerically, those of polynomials without a formula too, and in a range,
+    // those there, the rest found by a scan.
     private List<Expr>? SingleRoots(Expr left, Expr right)
     {
-        SolutionSet roots = new Solver(variable, assumptions, complex: false, outer: this).Solve(left, right);
+        SolutionSet roots = new Solver(variable, assumptions, complex: false, numeric, region, this).Solve(left, right);
         if (!roots.IsComplete || roots.Solutions.Any(root => root.Index is not null || root.Conditions.Count > 0 || root.Value.GetVariables().Count > 0))
             return null;
 
