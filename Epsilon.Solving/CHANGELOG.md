@@ -5,9 +5,9 @@ All notable changes to the `Epsilon.Solving` package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-02
 
-Version 1.1.0: inequalities in one unknown. It needs `Epsilon` 1.4.0 or later, as 1.0.0 did, and
+Inequalities in one unknown. It needs `Epsilon` 1.4.0 or later, as 1.0.0 did, and
 keeps the API of 1.0.0.
 
 ### Added
@@ -105,5 +105,6 @@ The first release. It needs `Epsilon` 1.4.0 or later, whose root finding it take
 
 See [Known limitations](docs/limitations.md).
 
-[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/solving-v1.0.0...HEAD
+[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/solving-v1.1.0...HEAD
+[1.1.0]: https://github.com/XBambinoX/Epsilon/releases/tag/solving-v1.1.0
 [1.0.0]: https://github.com/XBambinoX/Epsilon/releases/tag/solving-v1.0.0
