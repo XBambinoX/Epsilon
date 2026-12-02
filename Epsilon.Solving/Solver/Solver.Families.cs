@@ -25,7 +25,9 @@ internal sealed partial class Solver
     // may have either sign.
     private List<Solution>? Family(Expr value, IReadOnlyList<Condition> conditions)
     {
-        Expr period = value.Differentiate(_index).Simplify(assumptions);
+        // Expanded where that is shorter, as Simplify leaves 4π^2 / (2 * π)^2 for (π + 2 * π * k) / (2 * π).
+        Expr slope = value.Differentiate(_index), simplified = slope.Simplify(assumptions), expanded = slope.Expand().Simplify(assumptions);
+        Expr period = expanded.Print().Length < simplified.Print().Length ? expanded : simplified;
         int? sign = SignOf(period);
         if (period.DependsOn(_index) || sign == 0 || sign is null && period.GetVariables().Count == 0)
             return null;

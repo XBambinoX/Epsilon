@@ -66,6 +66,8 @@ public class PeriodicInequalityTests
     [InlineData("cos(3x) >= 1/2", "[-π / 9 + 2 * π * k / 3, π / 9 + 2 * π * k / 3], k in Z")]
     [InlineData("sin(x/2) > 0", "(4 * π * k, 2 * π + 4 * π * k), k in Z")]
     [InlineData("sin(pi*x) > 0", "(2k, 1 + 2k), k in Z")]
+    [InlineData("sin(2*pi*x) > 0", "(k, 1/2 + k), k in Z")]
+    [InlineData("cos(2*pi*x) >= 0", "[-1/4 + k, 1/4 + k], k in Z")]
     [InlineData("sin(x - 1) > 0", "(1 + 2 * π * k, 1 + π + 2 * π * k), k in Z")]
     [InlineData("sin(64x) > 0", "(π * k / 32, π / 64 + π * k / 32), k in Z")]
     [InlineData("sin(x)*sin(x + 1) > 0", "(π * k, π - 1 + π * k), k in Z")]
