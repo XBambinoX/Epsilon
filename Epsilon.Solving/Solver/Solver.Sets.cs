@@ -238,22 +238,54 @@ internal sealed partial class Solver
     private static Interval Like(Interval like, Expr lower, Expr upper, IReadOnlyList<Condition> conditions) =>
         lower.Equals(upper) ? Interval.Point(lower, conditions) : new Interval(lower, like.IncludesLower, upper, like.IncludesUpper, conditions);
 
-    // Whether the ends of a and b can be ordered, and then the values in both; null where there are none.
+    // Whether the ends of a and b can be ordered, and then the values in both; null where there are
+    // none. Ends known only to be in order, as 0 <= a^2, are taken as they are where coming together
+    // leaves the same values: [0, a^2) of [0, inf) and (-inf, a^2) is empty at a = 0, as it should be.
     private bool Overlap(Interval a, Interval b, List<Condition> conditions, out Interval? overlap)
     {
         overlap = null;
-        if (CompareLower(a, b) is not int lower || CompareUpper(a, b) is not int upper)
+        if (Inner(a.Lower, a.IncludesLower, b.Lower, b.IncludesLower, lower: true) is not bool lower
+            || Inner(a.Upper, a.IncludesUpper, b.Upper, b.IncludesUpper, lower: false) is not bool upper)
             return false;
 
-        Interval low = lower >= 0 ? a : b, high = upper <= 0 ? a : b;
-        int? width = low.Lower is null || high.Upper is null ? 1 : Order(high.Upper, low.Lower);
-        if (width is null)
-            return false;
-        if (width > 0)
-            overlap = new Interval(low.Lower, low.IncludesLower, high.Upper, high.IncludesUpper, conditions);
-        else if (width == 0 && low.IncludesLower && high.IncludesUpper)
-            overlap = Interval.Point(low.Lower!, conditions);
+        Interval low = lower ? a : b, high = upper ? a : b;
+        bool closed = low.IncludesLower && high.IncludesUpper;
+        switch (low.Lower is null || high.Upper is null ? Comparison.Greater : Compared(high.Upper, low.Lower))
+        {
+            case null:
+            case Comparison.LessOrEqual when closed:
+                return false;
+            case Comparison.Greater or Comparison.GreaterOrEqual:
+                overlap = new Interval(low.Lower, low.IncludesLower, high.Upper, high.IncludesUpper, conditions);
+                break;
+            case Comparison.Equal when closed:
+                overlap = Interval.Point(low.Lower!, conditions);
+                break;
+        }
+
         return true;
+    }
+
+    // Whether a is the inner of two lower ends, the higher, or of two upper ends, the lower; at the
+    // same value the one that isn't included. Null where that isn't known, or the two are known only
+    // to be in order and the outer one is the one that isn't included, as at the same value it would
+    // be the inner one.
+    private bool? Inner(Expr? a, bool includesA, Expr? b, bool includesB, bool lower)
+    {
+        if (a is null || b is null)
+            return b is null && (a is not null || lower);
+        Comparison? order = Compared(a, b);
+        if (!lower && order is { } turned && turned is not (Comparison.Equal or Comparison.NotEqual))
+            order = Flipped(turned);
+        return order switch
+        {
+            Comparison.Greater => true,
+            Comparison.Less => false,
+            Comparison.Equal => !includesA || includesB,
+            Comparison.GreaterOrEqual when !includesA || includesB => true,
+            Comparison.LessOrEqual when !includesB || includesA => false,
+            _ => null,
+        };
     }
 
     // The conditions of both, null where they can't hold together.

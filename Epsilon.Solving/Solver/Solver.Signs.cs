@@ -47,6 +47,13 @@ internal sealed partial class Solver
             holds.Add(point);
         }
 
+        return Runs([.. points.Select(point => point.Value)], holds);
+    }
+
+    // The intervals where an inequality holds, from whether it does on each stretch and at each
+    // point between them, in order: stretch 0, point 0, stretch 1, ...
+    private static List<Interval> Runs(IReadOnlyList<Expr> points, List<bool> holds)
+    {
         var intervals = new List<Interval>();
         for (int start = 0; start < holds.Count; start++)
         {
@@ -57,8 +64,8 @@ internal sealed partial class Solver
                 end++;
 
             // Even places are stretches, open at the points around them; odd ones are points.
-            Expr? lower = start % 2 == 1 ? points[start / 2].Value : start == 0 ? null : points[start / 2 - 1].Value;
-            Expr? upper = end % 2 == 1 ? points[end / 2].Value : end == holds.Count - 1 ? null : points[end / 2].Value;
+            Expr? lower = start % 2 == 1 ? points[start / 2] : start == 0 ? null : points[start / 2 - 1];
+            Expr? upper = end % 2 == 1 ? points[end / 2] : end == holds.Count - 1 ? null : points[end / 2];
             intervals.Add(start == end && start % 2 == 1
                 ? Interval.Point(lower!, [])
                 : new Interval(lower, start % 2 == 1, upper, end % 2 == 1, []));

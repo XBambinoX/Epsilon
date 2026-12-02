@@ -23,8 +23,9 @@ internal sealed partial class Solver
 
     private List<Interval>? Intervals(Expr left, Expr right, Expr difference, Comparison comparison) =>
         !difference.DependsOn(variable) ? WithoutUnknown(difference, comparison)
-        : comparison == Comparison.NotEqual ? Apart(left, right, difference) ?? Charted(difference, comparison) ?? Periodic(difference, comparison) ?? Unfolded(difference, comparison)
-        : Bounded(difference, comparison) ?? Charted(difference, comparison) ?? Periodic(difference, comparison) ?? Unfolded(difference, comparison);
+        : (comparison == Comparison.NotEqual ? Apart(left, right, difference) : Bounded(difference, comparison))
+            ?? Charted(difference, comparison) ?? Periodic(difference, comparison) ?? Unfolded(difference, comparison)
+            ?? Unwrapped(difference, comparison) ?? Cased(difference, comparison);
 
     // Without the unknown, the inequality holds for every value or for none, as the parameters decide.
     private List<Interval> WithoutUnknown(Expr difference, Comparison comparison)
@@ -124,12 +125,12 @@ internal sealed partial class Solver
     // as at it: 2 * π at 2 * Math.PI.
     private bool _nearIsAt;
 
-    // The sign of a - b, or null where it isn't known.
+    // The sign of a - b, as the case decides it where there is one; null where it isn't known.
     private int? Order(Expr a, Expr b)
     {
         if (a.Equals(b))
             return 0;
         Expr difference = (a - b).Simplify(assumptions);
-        return SignOf(difference) ?? (_nearIsAt && difference.GetVariables().Count == 0 ? 0 : null);
+        return SignOf(difference) ?? (_context.Count > 0 ? SignIn(difference) : null) ?? (_nearIsAt && difference.GetVariables().Count == 0 ? 0 : null);
     }
 }
