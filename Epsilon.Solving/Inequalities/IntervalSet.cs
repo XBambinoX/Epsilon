@@ -9,12 +9,16 @@ namespace Epsilon.Solving;
 /// </summary>
 public sealed class IntervalSet
 {
-    private IntervalSet(string variable, IReadOnlyList<Interval> intervals, IReadOnlyList<Condition> unsolved)
+    private IntervalSet(string variable, IReadOnlyList<Interval> intervals, IReadOnlyList<Condition> unsolved, Assumptions assumptions)
     {
         Variable = variable;
         Intervals = intervals;
         Unsolved = unsolved;
+        _assumptions = assumptions;
     }
+
+    // What was known about the variables, which orders the ends in Within.
+    private readonly Assumptions _assumptions;
 
     /// <summary>The unknown.</summary>
     public string Variable { get; }
@@ -66,6 +70,26 @@ public sealed class IntervalSet
     /// <param name="assumptions">What is known about the parameters, to order the ends.</param>
     /// <exception cref="ArgumentException"><paramref name="other"/> is for another unknown.</exception>
     public IntervalSet Union(IntervalSet other, Assumptions? assumptions = null) => SolverFor(other, assumptions).Union(this, other);
+
+    /// <summary>
+    /// The solutions in [<paramref name="from"/>, <paramref name="to"/>], with the intervals of each
+    /// family there listed one by one: cos(x) &gt; 0 in [0, 10] is
+    /// <c>[0, π / 2) U (3 * π / 2, 5 * π / 2)</c>, and with more than 10000 of them, the family
+    /// with bounds on its index. An end too close to one of the range to tell from it counts as at
+    /// it, so 2 * π is in [0, 2 * Math.PI]. The assumptions the set was found under order the ends;
+    /// where they can't be ordered, the part between them is <see cref="Unsolved"/>, as with <see cref="Intersect"/>.
+    /// </summary>
+    /// <param name="from">The lower end, a real number: 0, 1.5, -2 * Expr.PI.</param>
+    /// <param name="to">The upper end.</param>
+    /// <exception cref="ArgumentException">An end isn't a finite real number, or <paramref name="from"/> isn't below <paramref name="to"/>.</exception>
+    public IntervalSet Within(Expr from, Expr to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        if (!(SolutionSet.End(from) < SolutionSet.End(to)))
+            throw new ArgumentException($"Expected the lower end below the upper one, got [{from.Print()}, {to.Print()}].");
+        return Solver.IntervalsWithin(this, from, to, _assumptions);
+    }
 
     private Solver SolverFor(IntervalSet other, Assumptions? assumptions)
     {
@@ -138,6 +162,6 @@ public sealed class IntervalSet
         return string.Join("; ", groups);
     }
 
-    internal static IntervalSet Of(string variable, IReadOnlyList<Interval> intervals, IReadOnlyList<Condition> unsolved) =>
-        new(variable, intervals, unsolved);
+    internal static IntervalSet Of(string variable, IReadOnlyList<Interval> intervals, IReadOnlyList<Condition> unsolved, Assumptions assumptions) =>
+        new(variable, intervals, unsolved, assumptions);
 }

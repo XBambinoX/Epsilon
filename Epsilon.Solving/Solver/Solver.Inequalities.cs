@@ -17,8 +17,8 @@ internal sealed partial class Solver
 
         // The families after the single intervals the cut leaves of some.
         return intervals is null
-            ? IntervalSet.Of(variable, [], [new Condition(left, comparison, right)])
-            : IntervalSet.Of(variable, [.. intervals.Where(interval => interval.Index is null), .. intervals.Where(interval => interval.Index is not null)], []);
+            ? IntervalSet.Of(variable, [], [new Condition(left, comparison, right)], assumptions)
+            : IntervalSet.Of(variable, [.. intervals.Where(interval => interval.Index is null), .. intervals.Where(interval => interval.Index is not null)], [], assumptions);
     }
 
     private List<Interval>? Intervals(Expr left, Expr right, Expr difference, Comparison comparison) =>
@@ -120,6 +120,16 @@ internal sealed partial class Solver
         }
     }
 
+    // Within a range given as doubles, an end too close to one of the range to tell from it counts
+    // as at it: 2 * π at 2 * Math.PI.
+    private bool _nearIsAt;
+
     // The sign of a - b, or null where it isn't known.
-    private int? Order(Expr a, Expr b) => a.Equals(b) ? 0 : SignOf((a - b).Simplify(assumptions));
+    private int? Order(Expr a, Expr b)
+    {
+        if (a.Equals(b))
+            return 0;
+        Expr difference = (a - b).Simplify(assumptions);
+        return SignOf(difference) ?? (_nearIsAt && difference.GetVariables().Count == 0 ? 0 : null);
+    }
 }

@@ -18,16 +18,21 @@ internal sealed partial class Solver
         if (!first.IsEmpty)
             unsolved.AddRange(second.Unsolved);
         unsolved.AddRange(unordered);
-        return IntervalSet.Of(variable, intervals, [.. unsolved.Distinct()]);
+        return IntervalSet.Of(variable, intervals, [.. unsolved.Distinct()], assumptions);
     }
+
+    // The values in [from, to], as Intersect gives them.
+    internal static IntervalSet IntervalsWithin(IntervalSet set, Expr from, Expr to, Assumptions assumptions) =>
+        new Solver(set.Variable, assumptions, complex: false) { _nearIsAt = true }
+            .Intersect(set, IntervalSet.Of(set.Variable, [new Interval(from.Simplify(assumptions), true, to.Simplify(assumptions), true, [])], [], assumptions));
 
     internal IntervalSet Union(IntervalSet first, IntervalSet second)
     {
         (first, second) = OnOneIndex(first, second);
         List<Interval> intervals = Grouped([.. first.Intervals, .. second.Intervals]);
         if (intervals.Find(interval => interval is { Lower: null, Upper: null, Conditions.Count: 0 }) is { } everything)
-            return IntervalSet.Of(variable, [everything], []);
-        return IntervalSet.Of(variable, intervals, [.. first.Unsolved.Concat(second.Unsolved).Distinct()]);
+            return IntervalSet.Of(variable, [everything], [], assumptions);
+        return IntervalSet.Of(variable, intervals, [.. first.Unsolved.Concat(second.Unsolved).Distinct()], assumptions);
     }
 
     // The families of both sets with this solver's index, that of the first family in either.
@@ -36,7 +41,7 @@ internal sealed partial class Solver
         _index = first.Index ?? second.Index ?? _index;
         IntervalSet Renamed(IntervalSet set) => set.Index is null || set.Index == _index
             ? set
-            : IntervalSet.Of(variable, [.. set.Intervals.Select(interval => interval.Index is null ? interval : interval.Renamed(_index))], set.Unsolved);
+            : IntervalSet.Of(variable, [.. set.Intervals.Select(interval => interval.Index is null ? interval : interval.Renamed(_index))], set.Unsolved, assumptions);
         return (Renamed(first), Renamed(second));
     }
 
@@ -164,7 +169,7 @@ internal sealed partial class Solver
                 for (double steps = from; steps <= to; steps++)
                 {
                     Expr shift = (steps * common).Simplify(assumptions);
-                    Interval moved = Within(y, (y.Lower! + shift).Simplify(assumptions), (y.Upper! + shift).Simplify(assumptions), []);
+                    Interval moved = Like(y, (y.Lower! + shift).Simplify(assumptions), (y.Upper! + shift).Simplify(assumptions), []);
                     if (!Overlap(x, moved, [], out Interval? overlap))
                         return null;
                     if (overlap is not null && Family(overlap.Lower!, overlap.IncludesLower, overlap.Upper!, overlap.IncludesUpper, common, conditions) is { } family)
@@ -223,14 +228,14 @@ internal sealed partial class Solver
         for (int i = 0; i < times; i++)
         {
             Expr shift = (i * family.Period!).Simplify(assumptions);
-            copies.Add(Within(family, (family.LowerStart! + shift).Simplify(assumptions), (family.UpperStart! + shift).Simplify(assumptions), []));
+            copies.Add(Like(family, (family.LowerStart! + shift).Simplify(assumptions), (family.UpperStart! + shift).Simplify(assumptions), []));
         }
 
         return copies;
     }
 
     // A single interval with the ends of another between other values.
-    private static Interval Within(Interval like, Expr lower, Expr upper, IReadOnlyList<Condition> conditions) =>
+    private static Interval Like(Interval like, Expr lower, Expr upper, IReadOnlyList<Condition> conditions) =>
         lower.Equals(upper) ? Interval.Point(lower, conditions) : new Interval(lower, like.IncludesLower, upper, like.IncludesUpper, conditions);
 
     // Whether the ends of a and b can be ordered, and then the values in both; null where there are none.
@@ -354,7 +359,7 @@ internal sealed partial class Solver
         {
             Expr quotient = Ratio(copy.Lower!, common);
             Rational shift = quotient is Constant { Value: var q } ? q.Floor() : (Rational)Math.Floor(quotient.Evaluate());
-            copies.Add(Within(copy, (copy.Lower! - shift * common).Simplify(assumptions), (copy.Upper! - shift * common).Simplify(assumptions), []));
+            copies.Add(Like(copy, (copy.Lower! - shift * common).Simplify(assumptions), (copy.Upper! - shift * common).Simplify(assumptions), []));
         }
 
         if (Joined(copies) is not { } joined)
