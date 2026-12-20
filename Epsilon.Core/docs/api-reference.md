@@ -81,6 +81,7 @@ The immutable expression tree that everything else works on. Guide: [Expressions
 | Member | Description |
 |---|---|
 | `+ - * /` (binary), `-` (unary) | Build `Add`, `Subtract`, `Multiply`, `Divide`, `Negate` nodes, without simplifying. |
+| `< <= > >=` | Build a `Condition`, for a branch of a `Piecewise`: `x < 0`. Nothing is compared yet. `=` and `!=` have no operator: use `new Condition(x, Comparison.Equal, 0)`. |
 | `Expr Pow(Expr exponent)` | Builds a `Power` node: `x.Pow(2)` is `x^2`. |
 | `static Expr PI`, `static Expr E`, `static Expr I` | Pi, Euler's number and the imaginary unit, as shared `Pi`, `EulerNumber` and `ImaginaryUnit` nodes: `2 * Expr.PI`. |
 | implicit from `int`, `long`, `Rational` | An exact `Constant`. |
@@ -318,6 +319,13 @@ All derive from `UnaryExpr`, take `(Expr argument)` and expose `Argument`.
 | `NthRoot` | `NthRoot(Expr argument, Expr degree)` | `Argument`, `Degree` — the real root: `nthroot(-8, 3) = -2`. |
 | `Min` | `Min(Expr left, Expr right)` | `Left`, `Right` |
 | `Max` | `Max(Expr left, Expr right)` | `Left`, `Right` |
+
+### Cases
+
+| Type | Constructor | Members |
+|---|---|---|
+| `Piecewise` | `Piecewise(IReadOnlyList<(Expr Value, Condition Condition)> branches, Expr? otherwise = null)`, `Piecewise(IReadOnlyList<PiecewiseBranch> branches, Expr? otherwise = null)` | `ImmutableArray<PiecewiseBranch> Branches`, `Expr? Otherwise` - the first branch whose conditions hold gives the value, else `Otherwise`; NaN without one, and where a condition that decides has no value. Throws `ArgumentException` without branches. |
+| `PiecewiseBranch` | `PiecewiseBranch(Expr value, params IReadOnlyList<Condition> conditions)` | `Expr Value`, `ImmutableArray<Condition> Conditions` - all of them must hold. Not a node itself. |
 
 ---
 

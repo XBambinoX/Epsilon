@@ -385,6 +385,15 @@ public abstract class Expr : IEquatable<Expr>
     /// <summary>Builds <c>-argument</c> without simplifying.</summary>
     public static Expr operator -(Expr argument) => new Negate(argument);
 
+    /// <summary>The condition <c>left &lt; right</c>, for a branch of a <see cref="Piecewise"/>. Nothing is compared yet.</summary>
+    public static Condition operator <(Expr left, Expr right) => new(left, Comparison.Less, right);
+    /// <summary>The condition <c>left &lt;= right</c>.</summary>
+    public static Condition operator <=(Expr left, Expr right) => new(left, Comparison.LessOrEqual, right);
+    /// <summary>The condition <c>left &gt; right</c>.</summary>
+    public static Condition operator >(Expr left, Expr right) => new(left, Comparison.Greater, right);
+    /// <summary>The condition <c>left &gt;= right</c>.</summary>
+    public static Condition operator >=(Expr left, Expr right) => new(left, Comparison.GreaterOrEqual, right);
+
     /// <summary>This expression raised to <paramref name="exponent"/>: x.Pow(2) is x^2.</summary>
     public Expr Pow(Expr exponent) => new Power(this, exponent);
 

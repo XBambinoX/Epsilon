@@ -100,6 +100,8 @@ public static class Printer
             Max(var l, var r) =>
                 $"max({PrintInternal(l, 0)}, {PrintInternal(r, 0)})",
 
+            Piecewise piecewise => piecewise.Text(part => PrintInternal(part, 0)),
+
             _ => expr.ToString() ?? string.Empty
         };
 
@@ -194,7 +196,7 @@ public static class Printer
             or Coth or Sech or Csch
             or Exp or Ln or Sqrt or NthRoot
             or Abs or Sign or Floor or Ceiling or Round
-            or Min or Max => true,
+            or Min or Max or Piecewise => true,
 
         _ => false
     };

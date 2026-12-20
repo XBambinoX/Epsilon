@@ -56,6 +56,65 @@ public sealed record Condition
     /// <inheritdoc/>
     public override string ToString() => Print();
 
+    // Null where a side has no value.
+    internal bool? Holds(IReadOnlyDictionary<string, double> bindings) =>
+        Holds(Left.Evaluate(bindings), Right.Evaluate(bindings));
+
+    internal bool? Holds(IReadOnlyDictionary<string, ComplexNumber> bindings)
+    {
+        ComplexNumber left = Left.EvaluateComplex(bindings), right = Right.EvaluateComplex(bindings);
+        if (double.IsNaN(left.Real) || double.IsNaN(left.Imaginary) || double.IsNaN(right.Real) || double.IsNaN(right.Imaginary))
+            return null;
+
+        return Comparison switch
+        {
+            Comparison.Equal => left == right,
+            Comparison.NotEqual => left != right,
+            _ when left.Imaginary == 0 && right.Imaginary == 0 => Holds(left.Real, right.Real),
+            _ => throw new NotSupportedException(
+                $"The condition {Print()} compares {left} with {right}: complex numbers are not ordered."),
+        };
+    }
+
+    private bool? Holds(double left, double right) =>
+        double.IsNaN(left) || double.IsNaN(right) ? null : Comparison switch
+        {
+            Comparison.Equal => left == right,
+            Comparison.NotEqual => left != right,
+            Comparison.Less => left < right,
+            Comparison.LessOrEqual => left <= right,
+            Comparison.Greater => left > right,
+            _ => left >= right,
+        };
+
+    internal static string Text(IReadOnlyList<Condition> conditions, Func<Expr, string> print) =>
+        Joined(conditions, print, Symbol, " & ");
+
+    internal static string Latex(IReadOnlyList<Condition> conditions, Func<Expr, string> print) =>
+        Joined(conditions, print, LatexSymbol, " \\text{ and } ");
+
+    // 0 <= x and x <= 1 are written as one chain, 0 <= x <= 1.
+    private static string Joined(
+        IReadOnlyList<Condition> conditions, Func<Expr, string> print, Func<Comparison, string> symbol, string and)
+    {
+        string text = "";
+        for (int i = 0; i < conditions.Count; i++)
+        {
+            Condition condition = conditions[i];
+            if (i == 0)
+                text = print(condition.Left);
+            else if (!condition.Continues(conditions[i - 1]))
+                text += and + print(condition.Left);
+            text += $" {symbol(condition.Comparison)} {print(condition.Right)}";
+        }
+        return text;
+    }
+
+    private bool Continues(Condition previous) =>
+        Left.Equals(previous.Right) &&
+        (Comparison is Comparison.Less or Comparison.LessOrEqual && previous.Comparison is Comparison.Less or Comparison.LessOrEqual ||
+         Comparison is Comparison.Greater or Comparison.GreaterOrEqual && previous.Comparison is Comparison.Greater or Comparison.GreaterOrEqual);
+
     private static string Symbol(Comparison comparison) => comparison switch
     {
         Comparison.Equal => "=",

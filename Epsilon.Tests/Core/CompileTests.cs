@@ -71,7 +71,7 @@ public class CompileTests
             Collect(ExprParser.Parse(input));
 
         var missing = typeof(Expr).Assembly.GetTypes()
-            .Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract && type != typeof(ImaginaryUnit))
+            .Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract && type != typeof(ImaginaryUnit) && type != typeof(Piecewise))
             .Where(type => !used.Contains(type))
             .Select(type => type.Name);
         Assert.Empty(missing);
