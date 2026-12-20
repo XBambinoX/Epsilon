@@ -167,6 +167,7 @@ public class InequalityTests
 
         Assert.Equal(Comparison.GreaterOrEqual, inequality.Comparison);
         Assert.Same(condition.Left, inequality.Left);
+        Assert.Equal("(-2, 2)", new Inequality(new Variable("x").Pow(2) < 4).Solve().Print());
         Assert.Throws<ArgumentException>(() => new Inequality(new Condition(new Variable("x"), Comparison.Equal, 1)));
         Assert.Throws<ArgumentException>(() => new Inequality(new Variable("x"), Comparison.Equal, 1));
     }

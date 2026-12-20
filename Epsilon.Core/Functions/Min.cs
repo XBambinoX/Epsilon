@@ -21,10 +21,7 @@ public sealed class Min(Expr left, Expr right) : Expr
         throw new NotSupportedException("min(a, b) is not supported over the complex numbers: they are not ordered.");
 
     /// <inheritdoc/>
-    protected override Expr DifferentiateCore(string variable) =>
-        throw new NotSupportedException(
-            "The derivative of min(a, b) is not supported yet: where a = b the left and right " +
-            "derivatives differ, which needs piecewise expressions (planned for a future version).");
+    protected override Expr DifferentiateCore(string variable) => PiecewiseDerivative.Of(this, variable);
 
     /// <inheritdoc/>
     public override ImmutableArray<Expr> Children => _children;

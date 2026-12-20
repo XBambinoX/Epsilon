@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
 namespace Epsilon.Core;
@@ -33,13 +32,7 @@ internal static class ExactValues
         (new(1, 3), new(1, 3)),
     ];
 
-    public static bool TryEvaluate(Expr expr, [NotNullWhen(true)] out Expr? value)
-    {
-        value = Evaluate(expr);
-        return value is not null;
-    }
-
-    private static Expr? Evaluate(Expr expr) => expr switch
+    public static Expr? Of(Expr expr) => expr switch
     {
         Sin(var a) when TryGetPiMultiple(a, out Rational q) => ToExpr(SinOfPiMultiple(q)),
         Cos(var a) when TryGetPiMultiple(a, out Rational q) => ToExpr(SinOfPiMultiple(q + Half)),
@@ -223,7 +216,7 @@ internal static class ExactValues
     private static Expr? PiTimes(Rational? q) => q is Rational value ? Times(value, new Pi()) : null;
 
     // c * atom written as Simplify writes it: 2sqrt(2), sqrt(2) / 2, -sqrt(3) / 2, 2 * pi / 3.
-    private static Expr Times(Rational coefficient, Expr? atom)
+    internal static Expr Times(Rational coefficient, Expr? atom)
     {
         if (atom is null || coefficient.IsZero)
             return new Constant(coefficient);

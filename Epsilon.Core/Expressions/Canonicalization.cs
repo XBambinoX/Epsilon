@@ -32,20 +32,21 @@ public static class Canonicalizer
 
     private static Expr CanonicalizeAddChain(Add add)
     {
+        if (InOrder<Add>(add, CompareTerms, static (a, b) => new Add(a, b)) is { } ordered)
+            return ordered;
+
         var terms = new List<Expr>();
         FlattenAdd(add, terms);
 
         for (int i = 0; i < terms.Count; i++)
             terms[i] = terms[i].Canonicalize();
 
-        SortIfNeeded(terms, static (a, b) =>
-        {
-            int rankCompare = AddRank(a).CompareTo(AddRank(b));
-            return rankCompare != 0 ? rankCompare : StructuralCompare(a, b);
-        });
-
+        SortIfNeeded(terms, CompareTerms);
         return RebuildLeftAssociative(terms, add, static (a, b) => new Add(a, b));
     }
+
+    private static int CompareTerms(Expr a, Expr b) =>
+        AddRank(a).CompareTo(AddRank(b)) is var ranks and not 0 ? ranks : StructuralCompare(a, b);
 
     private static void FlattenAdd(Expr expr, List<Expr> terms)
     {
@@ -64,20 +65,21 @@ public static class Canonicalizer
 
     private static Expr CanonicalizeMultiplyChain(Multiply multiply)
     {
+        if (InOrder<Multiply>(multiply, CompareFactors, static (a, b) => new Multiply(a, b)) is { } ordered)
+            return ordered;
+
         var factors = new List<Expr>();
         FlattenMultiply(multiply, factors);
 
         for (int i = 0; i < factors.Count; i++)
             factors[i] = factors[i].Canonicalize();
 
-        SortIfNeeded(factors, static (a, b) =>
-        {
-            int rankCompare = MultiplyRank(a).CompareTo(MultiplyRank(b));
-            return rankCompare != 0 ? rankCompare : StructuralCompare(a, b);
-        });
-
+        SortIfNeeded(factors, CompareFactors);
         return RebuildLeftAssociative(factors, multiply, static (a, b) => new Multiply(a, b));
     }
+
+    private static int CompareFactors(Expr a, Expr b) =>
+        MultiplyRank(a).CompareTo(MultiplyRank(b)) is var ranks and not 0 ? ranks : StructuralCompare(a, b);
 
     private static void FlattenMultiply(Expr expr, List<Expr> factors)
     {
@@ -90,6 +92,20 @@ public static class Canonicalizer
         {
             factors.Add(expr);
         }
+    }
+
+    // Most chains have two items, or one more item after a chain that is canonical: rules build them
+    // so. Those need no lists. Null for the others.
+    private static Expr? InOrder<TChain>(Expr chain, Comparison<Expr> comparison, Func<Expr, Expr, Expr> build) where TChain : Expr
+    {
+        Expr left = chain.Children[0], right = chain.Children[1];
+        if (right is TChain || left is TChain && !left.IsCanonical)
+            return null;
+
+        Expr first = left.Canonicalize(), second = right.Canonicalize();
+        if (comparison(first is TChain ? first.Children[1] : first, second) <= 0)
+            return ReferenceEquals(first, left) && ReferenceEquals(second, right) ? chain : build(first, second);
+        return first is TChain ? null : build(second, first);
     }
 
     // Usually the items already are in order (Simplify canonicalizes trees that are canonical
@@ -123,6 +139,7 @@ public static class Canonicalizer
                      ReferenceEquals(existing.Children[1], items[i])
                 ? existing
                 : build(result, items[i]);
+            result.IsCanonical = true;
         }
 
         return result;

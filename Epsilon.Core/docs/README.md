@@ -1,6 +1,6 @@
 # Epsilon documentation
 
-Guides for the `Epsilon` package (namespace `Epsilon.Core`), version 1.4.0. For a
+Guides for the `Epsilon` package (namespace `Epsilon.Core`), version 1.5.0. For a
 one-page overview see the [package README](../README.md). Every public member also has XML
 documentation, which your IDE shows as you type.
 
@@ -13,7 +13,7 @@ documentation, which your IDE shows as you type.
 
 | Page | What it covers |
 |---|---|
-| [Expressions](expressions.md) | The `Expr` tree: building expressions with C# operators, node types, equality, traversal, substitution |
+| [Expressions](expressions.md) | The `Expr` tree: building expressions with C# operators, cases, node types, equality, traversal, substitution |
 | [Parsing](parsing.md) | The text syntax: operators, precedence, functions, constants, variables, error messages |
 | [Simplification](simplification.md) | What `Simplify` does, `Expand`, `Generic` vs `Strict` mode, the domain guarantee |
 | [Assumptions](assumptions.md) | Telling the simplifier what you know about variables |

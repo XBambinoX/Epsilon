@@ -45,7 +45,8 @@ public abstract class Expr : IEquatable<Expr>
     /// </summary>
     /// <remarks>
     /// Like Evaluate, compiling doesn't simplify: simplify first, then compile. A subexpression
-    /// that occurs more than once is computed once. The delegate is safe to call from many threads.
+    /// that occurs more than once is computed once; of a <see cref="Piecewise"/>, only the branch
+    /// taken is computed. The delegate is safe to call from many threads.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The expression has two or more variables, or contains the imaginary unit.
@@ -122,9 +123,13 @@ public abstract class Expr : IEquatable<Expr>
     /// The symbolic partial derivative with respect to <paramref name="variable"/>, simplified
     /// (<see cref="SimplifyMode.Generic"/>). Exactly 0 when the expression does not depend on it.
     /// </summary>
+    /// <remarks>
+    /// Of floor, ceiling, round, sign, min, max and a <see cref="Piecewise"/> it is given by cases
+    /// and has no value where a step jumps or two cases meet: floor(x) gives
+    /// <c>piecewise(0, x != floor(x))</c>.
+    /// </remarks>
     /// <exception cref="NotSupportedException">
-    /// The expression contains a function whose derivative is not supported yet: floor, ceiling,
-    /// round, sign, min, max, or nthroot with a degree that depends on the variable.
+    /// The expression contains an nthroot with a degree that depends on the variable.
     /// </exception>
     public Expr Differentiate(string variable) =>
         RawDerivative(variable).Simplify();
@@ -149,15 +154,14 @@ public abstract class Expr : IEquatable<Expr>
     /// <see cref="DifferentiateCore"/>. <see cref="Differentiate(string)"/> simplifies the
     /// whole result once at the end.
     /// </summary>
-    protected static Expr DerivativeOf(Expr child, string variable) => child.RawDerivative(variable);
+    protected internal static Expr DerivativeOf(Expr child, string variable) => child.RawDerivative(variable);
 
     /// <summary>
     /// The derivative with respect to the expression's only variable; 0 for an expression without variables.
     /// </summary>
     /// <exception cref="InvalidOperationException">The expression has two or more variables.</exception>
     /// <exception cref="NotSupportedException">
-    /// The expression contains a function whose derivative is not supported yet: floor, ceiling,
-    /// round, sign, min, max, or nthroot with a degree that depends on the variable.
+    /// The expression contains an nthroot with a degree that depends on the variable.
     /// </exception>
     public Expr Differentiate()
     {
@@ -268,6 +272,9 @@ public abstract class Expr : IEquatable<Expr>
     /// <summary>The <see cref="Children"/> of a leaf node.</summary>
     protected static readonly ImmutableArray<Expr> NoChildren = [];
     private static readonly IReadOnlySet<string> NoVariables = new HashSet<string>();
+
+    // Simplify asks for these all the time; one instance keeps its hash code.
+    private static readonly Constant[] SmallConstants = [new(-1), new(0), new(1), new(2)];
 
     // Shared WithChildren implementations for leaves and two-child nodes.
     /// <summary><see cref="WithChildren"/> for leaf nodes: returns this node, or throws if children are given.</summary>
@@ -385,6 +392,15 @@ public abstract class Expr : IEquatable<Expr>
     /// <summary>Builds <c>-argument</c> without simplifying.</summary>
     public static Expr operator -(Expr argument) => new Negate(argument);
 
+    /// <summary>The condition <c>left &lt; right</c>, for a branch of a <see cref="Piecewise"/>. Nothing is compared yet.</summary>
+    public static Condition operator <(Expr left, Expr right) => new(left, Comparison.Less, right);
+    /// <summary>The condition <c>left &lt;= right</c>.</summary>
+    public static Condition operator <=(Expr left, Expr right) => new(left, Comparison.LessOrEqual, right);
+    /// <summary>The condition <c>left &gt; right</c>.</summary>
+    public static Condition operator >(Expr left, Expr right) => new(left, Comparison.Greater, right);
+    /// <summary>The condition <c>left &gt;= right</c>.</summary>
+    public static Condition operator >=(Expr left, Expr right) => new(left, Comparison.GreaterOrEqual, right);
+
     /// <summary>This expression raised to <paramref name="exponent"/>: x.Pow(2) is x^2.</summary>
     public Expr Pow(Expr exponent) => new Power(this, exponent);
 
@@ -396,7 +412,7 @@ public abstract class Expr : IEquatable<Expr>
     public static Expr I { get; } = new ImaginaryUnit();
 
     /// <summary>An exact integer constant, so numbers mix with expressions: <c>2 * x</c>.</summary>
-    public static implicit operator Expr(int value) => new Constant(value);
+    public static implicit operator Expr(int value) => value is >= -1 and <= 2 ? SmallConstants[value + 1] : new Constant(value);
     /// <summary>An exact integer constant.</summary>
     public static implicit operator Expr(long value) => new Constant(new Rational(value));
     /// <summary>An exact rational constant.</summary>

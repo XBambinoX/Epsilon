@@ -1,3 +1,5 @@
+<div align="center">
+
 ![Epsilon](https://raw.githubusercontent.com/XBambinoX/Epsilon/main/assets/icon.png)
 
 # Epsilon
@@ -6,6 +8,8 @@
 [![CI](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml/badge.svg)](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/XBambinoX/Epsilon/blob/main/LICENSE.txt)
+
+</div>
 
 **Symbolic math for .NET.** Parse formulas, simplify them exactly, differentiate and factor
 polynomials — with no dependencies beyond the .NET base library.
@@ -108,6 +112,20 @@ Symbolic derivatives, partial derivatives included, returned already simplified:
 ExprParser.Parse("x^2 * y + y^3").Differentiate("y").Print();   // x^2 + 3y^2
 ```
 
+### Expressions given by cases
+
+A value with its condition, then the next, then the value for the rest. Derivatives of `min`,
+`max`, `floor` and the like come by cases too:
+
+```csharp
+Expr p = ExprParser.Parse("piecewise(x^2, x > 0, 0, x < 0, 10)");
+
+p.Evaluate(0);                  // 10
+p.Differentiate("x").Print();   // piecewise(2x, x > 0, 0, x < 0)
+ExprParser.Parse("max(x^2, 1)").Differentiate("x").Print();
+                                // piecewise(2x, x^2 > 1, 0, x^2 < 1)
+```
+
 ### Real and complex evaluation, text and LaTeX output
 
 ```csharp
@@ -137,6 +155,7 @@ f(2, 3);                                                        // 7
 | Hyperbolic | `sinh cosh tanh coth sech csch`, `asinh acosh atanh` |
 | Other functions | `exp ln sqrt abs sign floor ceiling round` |
 | Two arguments | `min(a, b)`, `max(a, b)`, `log(x, base)`, `nthroot(x, n)` |
+| Cases | `piecewise(value, condition, ..., otherwise)`, conditions such as `0 <= x < 1 & y != 0` |
 
 Without a list of variables, every single letter is a variable and `xy` means `x*y`. Pass
 the names to allow longer ones and to catch typos:
@@ -172,7 +191,8 @@ changes are listed in the [changelog](https://github.com/XBambinoX/Epsilon/blob/
 
 Planned for the core:
 
-- Piecewise expressions (derivatives of `floor`, `min`, `max`).
+- More exact values, such as `sin(pi/12)`, and more identities: double angles, logarithms.
+- `Simplify` and `Differentiate` safe on very deep expressions.
 
 This package is the core of a family: linear algebra, calculus and equation solving are built
 on it as separate packages, and transforms are planned. Equations, and the roots of

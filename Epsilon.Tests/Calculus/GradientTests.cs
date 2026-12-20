@@ -127,5 +127,9 @@ public class GradientTests
 
     [Fact]
     public void Unsupported_derivatives_throw() =>
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Gradient());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Gradient());
+
+    [Fact]
+    public void Of_a_step_function() =>
+        Assert.Equal("[piecewise(0, x != floor(x)), floor(x)]", ExprParser.Parse("floor(x)*y").Gradient().Print());
 }

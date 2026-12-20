@@ -229,6 +229,23 @@ public class LimitTests
         Assert.Throws<InvalidOperationException>(() => ExprParser.Parse("x*y").Limit(0));
     }
 
+    [Theory]
+    [InlineData("piecewise(x^2, x < 1, 3)", 1)]
+    [InlineData("piecewise(x^2, x < 1, 3)", 0)]
+    [InlineData("exp(-x)*piecewise(x, x > 0, 1)", Inf)]
+    public void Cases_arent_chosen_yet(string expr, double point) =>
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse(expr).Limit("x", point, LimitDirection.Left));
+
+    // The value of floor next to the point went into the condition, and this limit came out as
+    // piecewise(4, 3 = 4).
+    [Fact]
+    public void Where_no_case_holds_throws() =>
+        Assert.Throws<InvalidOperationException>(() => ExprParser.Parse("piecewise(4, floor(2*x - 2) = 4)").Limit("x", 3, LimitDirection.Left));
+
+    [Fact]
+    public void A_case_by_a_parameter_is_a_constant() =>
+        Assert.Equal("piecewise(1, n > 0, 2)", ExprParser.Parse("piecewise(1, n > 0, 2) + 1/x").Limit("x", Inf).Print());
+
     [Fact]
     public void Arguments_checked()
     {

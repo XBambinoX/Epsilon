@@ -1,3 +1,5 @@
+<div align="center">
+
 ![Epsilon](https://raw.githubusercontent.com/XBambinoX/Epsilon/main/assets/icon.png)
 
 # Epsilon.Calculus
@@ -6,6 +8,8 @@
 [![CI](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml/badge.svg)](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/XBambinoX/Epsilon/blob/main/LICENSE.txt)
+
+</div>
 
 **Calculus for [Epsilon](https://www.nuget.org/packages/Epsilon).** Gradients, divergence, curl
 and potentials, Hessians, Laplacians and the second-derivative test for functions of several
@@ -214,9 +218,11 @@ Vector<Expr>.Parse("[2*x*y, x^2]").Potential("x", "y").Print();              // 
 - Names longer than one letter must be declared when parsing:
   `ExprParser.Parse("omega*sigma^2", "omega", "sigma")`. Otherwise `omega` is a product of
   letters, with `e` read as Euler's number and `i` as the imaginary unit.
-- floor, ceiling, round, sign, min and max have no derivatives in the core yet, so gradients and
-  Hessians of them throw. `Integrate(a, b)` takes all of them, and `Integrate("x")` sign, min
-  and max, and floor, ceiling and round of a linear argument.
+- Gradients and Hessians of floor, ceiling, round, sign, min and max are given by cases: that of
+  max(x^2, y) by x is `piecewise(2x, x^2 > y, 0, x^2 < y)`, undefined where the cases meet.
+  `Integrate(a, b)` takes all of them and `piecewise(x^2, x < 1, 3)` too, and `Integrate("x")`
+  sign, min and max, and floor, ceiling and round of a linear argument. Antiderivatives, limits
+  and series of piecewise expressions aren't found yet.
 - `Integrate("x", 0, 1)` with numbers for the limits is the numeric integral, a `double`; the
   exact one is `IntegrateExact`. A `double` limit or point is the decimal it prints as, so give
   pi as `Expr.PI`: `Math.PI` takes sin(x) from 0 to 314159265358979/100000000000000.

@@ -41,23 +41,18 @@ public class LimitationsDocTests
         Assert.True(ExprParser.Parse("x*x").Simplify().Equals(ExprParser.Parse("x^2")));
     }
 
-    [Theory]
-    [InlineData("floor(x)")]
-    [InlineData("ceiling(x)")]
-    [InlineData("round(x)")]
-    [InlineData("sign(x)")]
-    [InlineData("min(x, 1)")]
-    [InlineData("max(x, 1)")]
-    [InlineData("nthroot(2, x)")]
-    public void Unsupported_derivatives(string input)
+    [Fact]
+    public void Unsupported_derivatives()
     {
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse(input).Differentiate("x"));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)").Differentiate("x"));
     }
 
     [Fact]
-    public void Abs_derivative()
+    public void No_derivative_where_cases_meet()
     {
-        Assert.Equal("x / abs(x)", ExprParser.Parse("abs(x)").Differentiate("x").Print());
+        Expr derivative = ExprParser.Parse("piecewise(x^2, x < 1, 2x - 1)").Differentiate("x");
+        Assert.Equal("piecewise(2x, x < 1, 2, x > 1)", derivative.Print());
+        Assert.Equal(double.NaN, derivative.Evaluate(1));
     }
 
     [Theory]
@@ -163,6 +158,18 @@ public class ExpressionsDocTests
     }
 
     [Fact]
+    public void Cases()
+    {
+        Expr p = new Piecewise([(X.Pow(2), X > 0), (0, X < 0)], otherwise: 10);
+        Assert.Equal("piecewise(x^2, x > 0, 0, x < 0, 10)", p.Print());
+        Assert.Equal(10, p.Evaluate(0));
+        Assert.Equal(double.NaN, new Piecewise([(X, X > 0)]).Evaluate(-1));
+
+        Assert.Equal("piecewise(1, x = 0, x)", new Piecewise([(1, new Condition(X, Comparison.Equal, 0))], X).Print());
+        Assert.Equal("piecewise(x, 0 <= x < 1, 0)", new Piecewise([new PiecewiseBranch(X, 0 <= X, X < 1)], 0).Print());
+    }
+
+    [Fact]
     public void Node_types()
     {
         Assert.Equal("sin(x) + π", (new Sin(X) + Expr.PI).Print());
@@ -236,6 +243,15 @@ public class ParsingDocTests
     }
 
     [Fact]
+    public void Cases()
+    {
+        Expr p = ExprParser.Parse("piecewise(x^2, x > 0, 0, x < 0, 10)");
+        Assert.Equal(9, p.Evaluate(3));
+        Assert.Equal(10, p.Evaluate(0));
+        Assert.Equal(1, ExprParser.Parse("piecewise(1, 0 <= x < 1 & y != 0, 0)").Evaluate(("x", 0.5), ("y", 2)));
+    }
+
+    [Fact]
     public void Precedence()
     {
         Assert.Equal(-9, ExprParser.Parse("-x^2").Evaluate(3));
@@ -265,6 +281,7 @@ public class ParsingDocTests
     [InlineData("sinx", "Expected '(' after function name 'sin'.")]
     [InlineData("sin(x, y)", "Function 'sin' takes exactly 1 argument.")]
     [InlineData("min(x)", "min requires exactly 2 arguments: min(a, b).")]
+    [InlineData("x < 1", "Unexpected '<': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
     public void Errors(string input, string message)
     {
         var ex = Assert.Throws<FormatException>(() => ExprParser.Parse(input));
@@ -382,6 +399,11 @@ public class SimplificationDocTests
     [InlineData("1/(sqrt(2) + sqrt(3))", "1 / (sqrt(2) + sqrt(3))")]
     [InlineData("abs(1 - pi)", "π - 1")]
     [InlineData("sign(cos(2))", "-1")]
+    [InlineData("min(3, pi)", "3")]
+    [InlineData("piecewise(abs(x), x > 0, 0)", "piecewise(x, x > 0, 0)")]
+    [InlineData("piecewise(1, x > 0, 2, x > 1, 3)", "piecewise(1, x > 0, 3)")]
+    [InlineData("piecewise(1, x > 0, 1, x < 0)", "piecewise(1, x != 0)")]
+    [InlineData("0*piecewise(1, x > 0)", "piecewise(0, x > 0)")]
     [InlineData("abs(cos(3pi/8) - sin(pi/8))", "abs(cos(3 * π / 8) - sin(π / 8))")]
     [InlineData("tan(pi/2)", "tan(π / 2)")]
     [InlineData("csc(0)", "csc(0)")]
@@ -401,6 +423,7 @@ public class SimplificationDocTests
     [InlineData("1/(2/x)", "x / 2", "1 / (2 / x)")]
     [InlineData("sqrt(x)^2", "x", "sqrt(x)^2")]
     [InlineData("exp(ln(x))", "x", "exp(ln(x))")]
+    [InlineData("ln(x)^0", "1", "ln(x)^0")]
     [InlineData("sin(asin(x))", "x", "sin(asin(x))")]
     [InlineData("tan(x)*cot(x)", "1", "cot(x) * tan(x)")]
     [InlineData("sin(x)/cos(x)", "tan(x)", "tan(x)")]
@@ -504,6 +527,9 @@ public class DifferentiationDocTests
     [InlineData("atan(x)", "1 / (x^2 + 1)")]
     [InlineData("sinh(x)", "cosh(x)")]
     [InlineData("abs(x)", "x / abs(x)")]
+    [InlineData("sign(x)", "piecewise(0, x != 0)")]
+    [InlineData("max(x^2, 1)", "piecewise(2x, x^2 > 1, 0, x^2 < 1)")]
+    [InlineData("piecewise(x^2, x < 0, x)", "piecewise(2x, x < 0, 1, x > 0)")]
     [InlineData("ln(x)", "1 / x")]
     [InlineData("x^2", "2x")]
     public void Derivatives(string input, string expected)
@@ -527,6 +553,10 @@ public class DifferentiationDocTests
     [InlineData("asinh(x)")]
     [InlineData("acosh(x)")]
     [InlineData("atanh(x)")]
+    [InlineData("floor(x)")]
+    [InlineData("ceiling(x)")]
+    [InlineData("round(x + 1/4)")]
+    [InlineData("min(x^2, 1)")]
     public void Every_listed_function_is_supported(string input)
     {
         Expr f = ExprParser.Parse(input);
@@ -643,6 +673,7 @@ public class EvaluationDocTests
         Assert.Equal(double.NegativeInfinity, ExprParser.Parse("ln(x)").Evaluate(0));
         Assert.Equal(double.PositiveInfinity, ExprParser.Parse("1/x").Evaluate(0));
         Assert.Equal(double.NaN, ExprParser.Parse("x/x").Evaluate(0));
+        Assert.Equal(double.NaN, ExprParser.Parse("piecewise(x, x > 0)").Evaluate(-1));
         Assert.Throws<InvalidOperationException>(() => ExprParser.Parse("i").Evaluate(0));
     }
 
@@ -707,6 +738,7 @@ public class EvaluationDocTests
         Near(-1, 0, ExprParser.Parse("e^(i*pi)").EvaluateComplex(0));
         Near(5, 0, ExprParser.Parse("abs(x)").EvaluateComplex(new ComplexNumber(3, 4)));
         Near(-2, 0, ExprParser.Parse("nthroot(x, 3)").EvaluateComplex(-8));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(1, x > 0, 2)").EvaluateComplex(new ComplexNumber(1, 1)));
 
         var i = ComplexNumber.ImaginaryUnit;
         Near(-1, 0, ExprParser.Parse("x*y").EvaluateComplex(("x", i), ("y", i)));
@@ -742,6 +774,7 @@ public class OutputDocTests
     [InlineData("exp(x)", "e^{x}")]
     [InlineData("asin(x)", @"\arcsin\left(x\right)")]
     [InlineData("(-2)^x", @"\left(-2\right)^{x}")]
+    [InlineData("piecewise(x, x > 0, 0)", @"\begin{cases} x & \text{if } x > 0 \\ 0 & \text{otherwise} \end{cases}")]
     [InlineData("round(x)", @"\operatorname{round}\left(x\right)")]
     [InlineData("sign(x)", @"\operatorname{sgn}\left(x\right)")]
     [InlineData("3x^2 - 4x + 1", "3x^{2} - 4x + 1")]

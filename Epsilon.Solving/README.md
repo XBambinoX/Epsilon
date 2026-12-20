@@ -1,3 +1,5 @@
+<div align="center">
+
 ![Epsilon](https://raw.githubusercontent.com/XBambinoX/Epsilon/main/assets/icon.png)
 
 # Epsilon.Solving
@@ -6,6 +8,8 @@
 [![CI](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml/badge.svg)](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/XBambinoX/Epsilon/blob/main/LICENSE.txt)
+
+</div>
 
 **Equations and inequalities for [Epsilon](https://www.nuget.org/packages/Epsilon).** Exact
 solutions of equations in one unknown: polynomials and rational equations, in radicals up to the

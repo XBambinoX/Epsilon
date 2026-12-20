@@ -13,6 +13,7 @@ public static class LatexPrinter
         Negate => 3,
         Power => 4,
         Constant c when c.Value.Sign < 0 => 3, // "-2" is a negation: (-2)^{x}, not -2^{x}
+        Piecewise => 0,
         _ => 5
     };
 
@@ -92,6 +93,8 @@ public static class LatexPrinter
 
             Max(var l, var r) =>
                 $"\\max\\left({LatexInternal(l, 0)}, {LatexInternal(r, 0)}\\right)",
+
+            Piecewise piecewise => piecewise.Latex(part => LatexInternal(part, 0)),
 
             _ => expr.ToString() ?? string.Empty
         };

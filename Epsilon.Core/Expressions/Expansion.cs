@@ -82,7 +82,7 @@ public static class Expander
         var product = new TermSum(mode);
         foreach (var (a, x) in left.Terms)
             foreach (var (b, y) in right.Terms)
-                product.Add(a * b, MultiplyTerms(x, y, mode));
+                AddProduct(product, a * b, x, y, mode);
         return product;
     }
 
@@ -106,14 +106,15 @@ public static class Expander
         }
     }
 
-    // The product of two terms of expanded sums, expanded.
-    private static TermSum MultiplyTerms(Expr x, Expr y, SimplifyMode mode)
+    // Adds c x y, expanded, for two terms of expanded sums.
+    private static void AddProduct(TermSum sum, Rational c, Expr x, Expr y, SimplifyMode mode)
     {
         // The only constant term is 1 (TermSum keeps the value in the coefficient).
-        if (x is Constant)
-            return TermSum.Of(mode, Rational.One, y);
-        if (y is Constant)
-            return TermSum.Of(mode, Rational.One, x);
+        if (x is Constant || y is Constant)
+        {
+            sum.Add(c, x is Constant ? y : x);
+            return;
+        }
 
         // Simplify would put the product of the numerators together without multiplying it
         // out: x * (x + 1)/y -> (x + 1) * x / y. So fractions are multiplied here.
@@ -121,17 +122,19 @@ public static class Expander
         {
             var (xNumerator, xDenominator) = x is Divide(var n1, var d1) ? (n1, d1) : (x, (Expr)One);
             var (yNumerator, yDenominator) = y is Divide(var n2, var d2) ? (n2, d2) : (y, (Expr)One);
-            return ExpandQuotient(
-                new Multiply(xNumerator, yNumerator), new Multiply(xDenominator, yDenominator), mode);
+            sum.Add(c, ExpandQuotient(
+                new Multiply(xNumerator, yNumerator), new Multiply(xDenominator, yDenominator), mode));
+            return;
         }
 
         // Simplify merges the factors: x * x^2 -> x^3, y * x -> x * y (one order for like terms).
         // Merged powers can bring back something to multiply out: in Generic mode
         // (x + 1)^(1/2) * (x + 1)^(3/2) is (x + 1)^2.
         Expr product = new Multiply(x, y).Simplify(mode);
-        return HasSomethingToExpand(product)
-            ? ExpandTerms(product, mode)
-            : TermSum.Of(mode, Rational.One, product);
+        if (HasSomethingToExpand(product))
+            sum.Add(c, ExpandTerms(product, mode));
+        else
+            sum.Add(c, product);
     }
 
     private static bool HasSomethingToExpand(Expr product) => product switch
@@ -174,7 +177,7 @@ public static class Expander
 
         // Terms that added up to 0 but may be undefined somewhere, like ln(x) in Strict mode:
         // they stay, with coefficient 0, for the final Simplify to keep or drop like any sum.
-        private readonly HashSet<Expr> _cancelledButUndefined = [];
+        private HashSet<Expr>? _cancelledButUndefined;
 
         public static TermSum Of(SimplifyMode mode, Rational coefficient, Expr term)
         {
@@ -184,7 +187,7 @@ public static class Expander
         }
 
         public IEnumerable<(Rational Coefficient, Expr Term)> Terms =>
-            _terms.Where(t => !t.Coefficient.IsZero || _cancelledButUndefined.Contains(t.Term));
+            _terms.Where(t => !t.Coefficient.IsZero || _cancelledButUndefined?.Contains(t.Term) == true);
 
         // A constant factor goes into the coefficient, so 2x and -x are like terms of x.
         public void Add(Rational coefficient, Expr term)
@@ -228,9 +231,8 @@ public static class Expander
                 _terms.Add((coefficient, term));
             }
 
-            if (coefficient.IsZero && !_cancelledButUndefined.Contains(term) &&
-                !Simplifier.DefinedForDomain(term, Assumptions.None, mode))
-                _cancelledButUndefined.Add(term);
+            if (coefficient.IsZero && !Simplifier.DefinedForDomain(term, Assumptions.None, mode))
+                (_cancelledButUndefined ??= []).Add(term);
         }
 
         public Expr ToExpr()

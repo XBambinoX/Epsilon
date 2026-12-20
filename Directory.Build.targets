@@ -1,0 +1,25 @@
+<Project>
+
+  <!-- nuget.org shows HTML as text, so the README in a package goes without the <div> that centers
+       its header on GitHub. -->
+  <ItemGroup Condition="'$(PackageReadmeFile)' != ''">
+    <None Include="$(BaseIntermediateOutputPath)$(PackageReadmeFile)" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+  <UsingTask TaskName="CopyWithoutDivs" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <From Required="true" />
+      <To Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code><![CDATA[File.WriteAllText(To, Regex.Replace(File.ReadAllText(From), @"</?div[^>]*>\s*", ""));]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="WritePackageReadme" BeforeTargets="GenerateNuspec" Condition="'$(PackageReadmeFile)' != ''">
+    <CopyWithoutDivs From="$(MSBuildProjectDirectory)/$(PackageReadmeFile)" To="$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)$(PackageReadmeFile)" />
+  </Target>
+
+</Project>

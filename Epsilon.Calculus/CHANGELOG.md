@@ -5,6 +5,30 @@ All notable changes to the `Epsilon.Calculus` package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-20
+
+The release for `Epsilon` 1.5.0, which brought piecewise expressions and with them the
+derivatives of floor, ceiling, round, sign, min and max. It depends on `Epsilon` 1.5.0 or later,
+`Epsilon.LinearAlgebra` 1.5.0 or later and `Epsilon.Solving` 1.1.0 or later. Version 1.2.0
+together with `Epsilon` 1.5.0 can miss a narrow case of a piecewise integrand; update both.
+
+### Fixed
+
+- Numeric integrals are split where a piecewise expression changes its case. The integral of
+  `piecewise(1, 0 < x < 1, 0)` from -10 to 10 came out as 0, and most others with a jump at a
+  point that isn't a double, as `piecewise(1, x < 1/3, 2)`, threw.
+- A single point where a piecewise integrand is undefined doesn't make its numeric integral
+  throw: the derivative of `x * floor(x)` from 0 to 3 is 3.
+- Limits of piecewise expressions throw `NotSupportedException`, as the case that holds next to
+  the point isn't chosen yet. Some gave a value where the expression is undefined.
+
+### Changed
+
+- Gradients, Hessians, Laplacians, curls and divergences of floor, ceiling, round, sign, min and
+  max are found, by cases, where they threw `NotSupportedException`: the gradient of
+  max(x^2, y) is `[piecewise(2x, x^2 > y, 0, x^2 < y), piecewise(0, x^2 > y, 1, x^2 < y)]`. So
+  are the line integrals along curves with them.
+
 ## [1.2.0] - 2026-11-23
 
 The release for `Epsilon` 1.4.0, which moved root finding to the new package `Epsilon.Solving`.
@@ -229,7 +253,8 @@ later.
 
 See [Known limitations](docs/limitations.md).
 
-[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/calculus-v1.2.0...HEAD
+[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/calculus-v1.2.1...HEAD
+[1.2.1]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.2.1
 [1.2.0]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.2.0
 [1.1.1]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.1.1
 [1.1.0]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.1.0

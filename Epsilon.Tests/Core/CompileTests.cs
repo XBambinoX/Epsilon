@@ -14,6 +14,7 @@ public class CompileTests
         "abs(x)", "floor(x)", "ceiling(x)", "round(x)", "sign(x)", "min(x, 1)", "max(x, 1)",
         "sin(x)", "cos(x)", "tan(x)", "cot(x)", "sec(x)", "csc(x)", "asin(x)", "acos(x)", "atan(x)",
         "sinh(x)", "cosh(x)", "tanh(x)", "coth(x)", "sech(x)", "csch(x)", "asinh(x)", "acosh(x)", "atanh(x)",
+        "piecewise(x^2, x < 0, x)", "piecewise(ln(x), 0 < x <= 3 & x != 1, 1/x, x = 1 & 2x >= x)",
         "sin(x)^2 + cos(x)^2 * e^(-x/10) - x / (1 + x^2) + sin(x) * round(sin(x))",
     ];
 
@@ -189,6 +190,128 @@ public class CompileTests
         calls[0] = 0;
         Expr.Compile([g + 1, g * 2, new Counted(new Variable("y"), calls)], ["x", "y"])([1, 2], new double[3]);
         Assert.Equal(2, calls[0]);
+    }
+
+    private static readonly Expr X = new Variable("x");
+
+    [Theory]
+    [InlineData(Comparison.Equal)]
+    [InlineData(Comparison.NotEqual)]
+    [InlineData(Comparison.Less)]
+    [InlineData(Comparison.LessOrEqual)]
+    [InlineData(Comparison.Greater)]
+    [InlineData(Comparison.GreaterOrEqual)]
+    public void Piecewise_branches_are_those_of_Evaluate(Comparison comparison)
+    {
+        var condition = new Condition(X, comparison, 1);
+        var ofLogarithm = new Condition(new Ln(X), comparison, 0);
+        Expr[] cases =
+        [
+            new Piecewise([(X * X, condition)], -X),
+            new Piecewise([(X * X, condition)]),
+            new Piecewise([(1, ofLogarithm), (2, condition)], 3),
+            new Piecewise([new PiecewiseBranch(1, condition, ofLogarithm), new PiecewiseBranch(2, X > 3)], 4),
+            new Piecewise([new PiecewiseBranch(1, ofLogarithm, condition), new PiecewiseBranch(2, X > 3)], 4),
+        ];
+
+        foreach (Expr expr in cases)
+            foreach (double x in Points)
+                AssertSameAsEvaluate(expr, expr.Compile(), x);
+    }
+
+    [Fact]
+    public void Random_piecewise_expressions_agree_with_Evaluate()
+    {
+        var random = new Random(20261220);
+
+        // Few different leaves, so that subexpressions repeat inside branches and outside them.
+        Expr Any(int depth) => random.Next(depth == 0 ? 3 : 10) switch
+        {
+            0 or 1 => X,
+            2 => random.Next(-2, 3),
+            3 => new Ln(Any(depth - 1)),
+            4 => new Sign(Any(depth - 1)),
+            5 => Any(depth - 1) + Any(depth - 1),
+            6 => Any(depth - 1) * Any(depth - 1),
+            _ => new Piecewise(
+                [.. Enumerable.Range(0, random.Next(1, 4)).Select(_ => new PiecewiseBranch(Any(depth - 1),
+                    [.. Enumerable.Range(0, random.Next(1, 3)).Select(_ => new Condition(Any(depth - 1), (Comparison)random.Next(6), Any(depth - 1)))]))],
+                random.Next(3) == 0 ? null : Any(depth - 1)),
+        };
+
+        for (int i = 0; i < 400; i++)
+        {
+            Expr expr = Any(4);
+            Func<double, double> compiled = expr.Compile("x");
+            foreach (double x in new[] { -2, -1, -0.5, 0, 0.5, 1, 2, 3, double.NaN })
+                AssertSameAsEvaluate(expr, compiled, x);
+        }
+    }
+
+    [Fact]
+    public void Only_the_branch_taken_is_computed()
+    {
+        int[] calls = [0];
+        Expr g = new Counted(X, calls);
+        int Calls(Expr expr, double x)
+        {
+            Func<double, double> compiled = expr.Compile();
+            calls[0] = 0;
+            Assert.Equal(expr.Evaluate(x), compiled(x));
+            calls[0] = 0;
+            compiled(x);
+            return calls[0];
+        }
+
+        var inBranch = new Piecewise([(g, X < 0)], X);
+        Assert.Equal(1, Calls(inBranch, -1));
+        Assert.Equal(0, Calls(inBranch, 1));
+
+        // Not computed yet when only another branch had it.
+        Assert.Equal(1, Calls(inBranch + g * g, 1));
+        Assert.Equal(1, Calls(new Piecewise([(g, X < 0), (g + 1, X < 2)], g * g), 1));
+
+        // The first condition is always computed: its value serves the branches and what follows.
+        var inCondition = new Piecewise([(g, g < 0), (g + 1, X < 2)], g * g);
+        Assert.Equal(1, Calls(inCondition + g, 1));
+        Assert.Equal(1, Calls(inCondition + g, -1));
+
+        // A second condition is skipped where the first fails.
+        var second = new Piecewise([new PiecewiseBranch(1, X > 0, g > 0)], g);
+        Assert.Equal(1, Calls(second, -1));
+        Assert.Equal(1, Calls(second, 1));
+    }
+
+    [Fact]
+    public void Several_piecewise_expressions_at_once()
+    {
+        Expr y = new Variable("y");
+        Expr shared = new Sin(X * y);
+        Expr[] expressions = [new Piecewise([(shared, X < 0)], y), shared * 2, new Piecewise([(1, shared < 0)], shared)];
+        Action<double[], double[]> compiled = Expr.Compile(expressions, ["x", "y"]);
+
+        foreach (double x in new[] { -1.5, 0, 2 })
+        {
+            var results = new double[3];
+            compiled([x, 0.7], results);
+            Assert.Equal(expressions.Select(f => f.Evaluate(("x", x), ("y", 0.7))), results);
+        }
+    }
+
+    [Fact]
+    public void A_table_of_many_branches_compiles()
+    {
+        var table = new Piecewise([.. Enumerable.Range(0, 2000).Select(k => ((Expr)(k * k), X < k))], -1);
+        Func<double, double> compiled = table.Compile();
+
+        Assert.Equal([0, 1, 1999 * 1999, -1], new[] { -5, 0.5, 1998.5, 3000 }.Select(compiled));
+    }
+
+    [Fact]
+    public void Errors_inside_a_branch_are_found_when_compiling()
+    {
+        Assert.Throws<InvalidOperationException>(() => new Piecewise([(Expr.I, X < 0)], X).Compile());
+        Assert.Throws<ArgumentException>(() => new Piecewise([(1, X < new Variable("y"))], X).Compile("x"));
     }
 
     [Fact]

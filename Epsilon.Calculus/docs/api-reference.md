@@ -1,6 +1,6 @@
 # API reference
 
-Every public type and member of the `Epsilon.Calculus` package, version 1.2.0.
+Every public type and member of the `Epsilon.Calculus` package, version 1.2.1.
 All types are in the namespace `Epsilon.Calculus`. Each entry has a one-line description; the
 [guides](README.md) explain the details, and your IDE shows the full XML documentation for every
 member.
@@ -23,8 +23,8 @@ The operations are extension members, called like members of `Expr` and `Vector<
 `f.Gradient("x", "y")`, `field.Curl("x", "y", "z")`. The variables of `Gradient`, `Hessian`,
 `Laplacian`, `DirectionalDerivative`, `Divergence` and `Curl` are passed as arguments or as a
 list: `f.Gradient("x", "y")` and `f.Gradient(["x", "y"])` are the same. A name listed twice
-throws `ArgumentException`. A function without a derivative, such as floor, throws
-`NotSupportedException`.
+throws `ArgumentException`. A derivative the core doesn't have, such as that of
+`nthroot(2, x)` by the degree, throws `NotSupportedException`.
 
 ---
 

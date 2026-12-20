@@ -362,6 +362,13 @@ public class SymbolicIntegrationTests
         Assert.Equal("-x^2 / 2", Integral("i^2*x"));
     }
 
+    [Theory]
+    [InlineData("piecewise(x^2, x < 1, 3)")]
+    [InlineData("x*piecewise(1, x > 0, 2)")]
+    [InlineData("piecewise(1, x != 0)")]
+    public void Given_by_cases_throws(string integrand) =>
+        Assert.Throws<NotSupportedException>(() => Integral(integrand));
+
     [Fact]
     public void Null_arguments_throw()
     {

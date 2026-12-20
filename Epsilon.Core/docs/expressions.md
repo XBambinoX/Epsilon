@@ -50,6 +50,27 @@ Expr.E.Pow(x).Print();                   // e^x
 (Expr.I * Expr.I).Simplify().Print();    // -1
 ```
 
+### Cases
+
+`Piecewise` takes pairs of a value and its condition, written with `<`, `<=`, `>` and `>=`. The
+first condition that holds gives the value, `otherwise` the rest. This is x^2 for x > 0, 0 for
+x < 0 and 10 at 0:
+
+```csharp
+Expr p = new Piecewise([(x.Pow(2), x > 0), (0, x < 0)], otherwise: 10);
+
+p.Print();       // piecewise(x^2, x > 0, 0, x < 0, 10)
+p.Evaluate(0);   // 10
+```
+
+Without `otherwise` the rest is undefined: NaN. `=` and `!=` have no operator, and several
+conditions that must all hold go into a `PiecewiseBranch`:
+
+```csharp
+new Piecewise([(1, new Condition(x, Comparison.Equal, 0))], x).Print();      // piecewise(1, x = 0, x)
+new Piecewise([new PiecewiseBranch(x, 0 <= x, x < 1)], 0).Print();           // piecewise(x, 0 <= x < 1, 0)
+```
+
 ## Node types
 
 All node types are public, so you can also construct them directly:
@@ -61,6 +82,7 @@ All node types are public, so you can also construct them directly:
 | Trigonometric | `Sin`, `Cos`, `Tan`, `Cot`, `Sec`, `Csc`, `Asin`, `Acos`, `Atan` |
 | Hyperbolic | `Sinh`, `Cosh`, `Tanh`, `Coth`, `Sech`, `Csch`, `Asinh`, `Acosh`, `Atanh` |
 | Other functions | `Exp`, `Ln`, `Sqrt`, `NthRoot`, `Abs`, `Sign`, `Floor`, `Ceiling`, `Round`, `Min`, `Max` |
+| Cases | `Piecewise` |
 
 ```csharp
 Expr f = new Sin(x) + Expr.PI;

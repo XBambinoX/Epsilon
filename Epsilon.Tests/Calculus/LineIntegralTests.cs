@@ -147,6 +147,21 @@ public class LineIntegralTests
         Assert.Equal(difference.Print(), field.LineIntegralExact(path, "x", "y", "z").Print());
     }
 
+    [Theory]
+    [InlineData("[max(t, 1), t]", "0", "3", 3.82842712474619)]
+    [InlineData("[abs(t), t]", "-1", "3", 5.65685424949238)]
+    [InlineData("[min(t^2, t), t]", "0", "2", 2.893156419917693)]
+    public void The_length_of_a_curve_given_by_cases(string point, string from, string to, double length) =>
+        Assert.Equal(length, ExprParser.Parse("1").LineIntegral(C(point, from, to), "x", "y"), 1e-12);
+
+    [Fact]
+    public void A_field_with_steps_has_a_potential()
+    {
+        Assert.Equal("y * abs(x)", Vector<Expr>.Parse("[sign(x)*y, abs(x)]").Potential("x", "y").Print());
+        Assert.Throws<InvalidOperationException>(() => Vector<Expr>.Parse("[max(x, 1)*y, 1]").Potential("x", "y"));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("max(x, 0)*y").Gradient("x", "y").Potential("x", "y"));
+    }
+
     [Fact]
     public void A_field_that_isnt_a_gradient_has_no_potential()
     {

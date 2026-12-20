@@ -5,12 +5,12 @@ limitations below are therefore things the library *doesn't do yet*, not wrong a
 few places where a result can surprise you are marked **⚠**.
 
 **All of this is planned to be addressed in upcoming versions of the core** — exact
-values at more points, more identities, piecewise derivatives, complex rounding functions
+values at more points, more identities, complex rounding functions
 and protection against deep nesting. The only exception is
 `min`/`max` over the complex numbers, which can't exist mathematically. See the
 [roadmap](../README.md#roadmap) for the order.
 
-Everything here reflects version 1.4.0. Each example is checked by a test
+Everything here reflects version 1.5.0. Each example is checked by a test
 (in `Epsilon.Tests/Core/DocsExamplesTests.cs`), so when a limitation is lifted this page is
 updated with it.
 
@@ -73,20 +73,15 @@ above), so `false` means "not shown to be equal", not "different".
 
 ## Differentiation
 
-Derivatives that need piecewise expressions throw `NotSupportedException` with a message
-explaining why:
-
-| Expression | Why |
-|---|---|
-| `floor`, `ceiling`, `round`, `sign` | 0 between the jumps, undefined at them |
-| `min(a, b)`, `max(a, b)` | left and right derivatives differ where `a = b` |
-| `nthroot(x, n)` with `n` depending on the variable | not implemented; use a constant degree |
+- `nthroot(x, n)` with `n` depending on the variable throws `NotSupportedException`; use a
+  constant degree.
+- The derivative of a `piecewise` is undefined where two cases meet, even where they join
+  smoothly, as here at 1:
 
 ```csharp
-ExprParser.Parse("floor(x)").Differentiate("x");   // NotSupportedException
+ExprParser.Parse("piecewise(x^2, x < 1, 2x - 1)").Differentiate("x").Print();
+                                        // piecewise(2x, x < 1, 2, x > 1)
 ```
-
-`abs(x)` is supported: its derivative is `x / abs(x)`, undefined at 0.
 
 ## Complex numbers
 

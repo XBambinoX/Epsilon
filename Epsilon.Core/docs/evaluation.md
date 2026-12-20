@@ -40,6 +40,7 @@ ExprParser.Parse("asin(x)").Evaluate(2);    // NaN
 ExprParser.Parse("ln(x)").Evaluate(0);      // -∞
 ExprParser.Parse("1/x").Evaluate(0);        // ∞
 ExprParser.Parse("x/x").Evaluate(0);        // NaN
+ExprParser.Parse("piecewise(x, x > 0)").Evaluate(-1);   // NaN: no condition holds
 ```
 
 The constant `i` has no real value: evaluating an expression that contains it throws
@@ -96,7 +97,8 @@ in the order of the names you give; a name the expression doesn't use is allowed
 Compiling takes about 0.1 ms, so it pays off after a few hundred calls. A call is then about
 5 times as fast as `Evaluate` for an expression full of functions such as `sin` and `exp`,
 whose own cost stays, and up to 30 times as fast for plain arithmetic. A subexpression that
-occurs more than once is computed once. The delegate can be called from many threads at once.
+occurs more than once is computed once, and of a `piecewise` only the case that holds. The
+delegate can be called from many threads at once.
 
 ### Several expressions at once
 
@@ -158,4 +160,5 @@ Results are `double`-precision, so expect rounding such as `-1 + 1.2E-16i` for `
 `nthroot` keeps its real-root convention (`nthroot(-8, 3) = -2`).
 
 `floor`, `ceiling`, `round`, `sign`, `min` and `max` have no complex evaluation and throw
-`NotSupportedException` — see [limitations](limitations.md#complex-numbers).
+`NotSupportedException` (see [limitations](limitations.md#complex-numbers)). So does a condition
+such as `x > 0` where a side isn't real: complex numbers are not ordered.

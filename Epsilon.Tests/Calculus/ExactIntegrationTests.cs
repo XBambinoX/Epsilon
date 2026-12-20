@@ -354,6 +354,22 @@ public class ExactIntegrationTests
     public void Without_an_antiderivative_throws() =>
         Assert.Throws<NotSupportedException>(() => Integral("sin(x)/x", "1", "2"));
 
+    // floor(x) as an antiderivative of its derivative jumps at 1 and 2, and the jumps don't count.
+    [Theory]
+    [InlineData("floor(x)", "0")]
+    [InlineData("round(x)", "0")]
+    public void Of_the_derivative_of_a_step(string step, string integral) =>
+        Assert.Equal(integral, ExprParser.Parse(step).Differentiate("x").IntegrateExact("x", 0, 3).Print());
+
+    [Fact]
+    public void Given_by_cases()
+    {
+        foreach (string integrand in new[] { "piecewise(x^2, x < 1, 3)", "piecewise(0, x != 0)", "piecewise(x, x < n, 1)" })
+            Assert.Throws<NotSupportedException>(() => Integral(integrand, "-1", "2"));
+        Assert.Throws<InvalidOperationException>(() => Integral("piecewise(x, x > 0)", "-1", "1"));
+        Assert.Equal("piecewise(1/2, n > 0, 1)", Integral("x*piecewise(1, n > 0, 2)", "0", "1").Print());
+    }
+
     [Fact]
     public void Equal_limits_give_0() => Assert.Equal("0", Integral("1/x", "0", "0").Print());
 

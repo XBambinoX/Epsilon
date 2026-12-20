@@ -15,6 +15,8 @@ internal sealed class ExprCompiler
     private readonly Dictionary<Expr, int> _occurrences = [];
     private readonly Dictionary<Expr, System.Linq.Expressions.ParameterExpression> _computed = [];
     private readonly List<System.Linq.Expressions.ParameterExpression> _locals = [];
+    // The keys of _computed in the order they were added, to forget those of a branch.
+    private readonly List<Expr> _computedOrder = [];
 
     private ExprCompiler(
         IReadOnlyList<string> names, IReadOnlyList<System.Linq.Expressions.ParameterExpression> values,
@@ -155,11 +157,82 @@ internal sealed class ExprCompiler
         // The first occurrence computes and keeps the value. Emitting goes left to right,
         // depth first, which is the order the compiled code runs in, so every later
         // occurrence runs after this one and reads the local.
-        local = LinqExpression.Variable(typeof(double));
-        _locals.Add(local);
+        local = Local(typeof(double));
         _computed.Add(expr, local);
+        _computedOrder.Add(expr);
         return LinqExpression.Assign(local, value);
     }
+
+    private System.Linq.Expressions.ParameterExpression Local(Type type)
+    {
+        var local = LinqExpression.Variable(type);
+        _locals.Add(local);
+        return local;
+    }
+
+    // What was computed since then may not have been: it is in a branch that isn't always taken.
+    private void ForgetComputedAfter(int count)
+    {
+        foreach (Expr expr in _computedOrder.Skip(count))
+            _computed.Remove(expr);
+        _computedOrder.RemoveRange(count, _computedOrder.Count - count);
+    }
+
+    // Only the first condition is always computed, so its values are the ones kept for the code
+    // after the node; those of a later first condition are kept for the branches after it.
+    private LinqExpression EmitPiecewise(Piecewise piecewise)
+    {
+        var branches = new List<(LinqExpression Holds, LinqExpression Value)>(piecewise.Branches.Length);
+        var (left, right, undefined) = (Local(typeof(double)), Local(typeof(double)), Local(typeof(bool)));
+        int always = 0;
+
+        foreach (var (value, conditions) in piecewise.Branches)
+        {
+            LinqExpression holds = EmitCondition(conditions[0], left, right, undefined);
+            int afterFirst = _computedOrder.Count;
+            if (branches.Count == 0)
+                always = afterFirst;
+
+            foreach (Condition condition in conditions.Skip(1))
+                holds = LinqExpression.AndAlso(holds, EmitCondition(condition, left, right, undefined));
+
+            branches.Add((
+                LinqExpression.Block(LinqExpression.Assign(undefined, LinqExpression.Constant(false)), holds),
+                LinqExpression.Condition(undefined, LinqExpression.Constant(double.NaN), Emit(value))));
+            ForgetComputedAfter(afterFirst);
+        }
+
+        LinqExpression result = piecewise.Otherwise is { } otherwise ? Emit(otherwise) : LinqExpression.Constant(double.NaN);
+        ForgetComputedAfter(always);
+
+        for (int i = branches.Count - 1; i >= 0; i--)
+            result = LinqExpression.Condition(branches[i].Holds, branches[i].Value, result);
+        return result;
+    }
+
+    // False where the condition fails. Where a side is NaN, true with undefined set: whether
+    // the branch is taken then depends on the other conditions, as in PiecewiseBranch.Holds.
+    private LinqExpression EmitCondition(
+        Condition condition, LinqExpression left, LinqExpression right, LinqExpression undefined) =>
+        LinqExpression.Block(
+            LinqExpression.Assign(left, Emit(condition.Left)),
+            LinqExpression.Assign(right, Emit(condition.Right)),
+            LinqExpression.Condition(
+                LinqExpression.OrElse(LinqExpression.Call(IsNaN, left), LinqExpression.Call(IsNaN, right)),
+                LinqExpression.Assign(undefined, LinqExpression.Constant(true)),
+                LinqExpression.MakeBinary(Comparisons[condition.Comparison], left, right)));
+
+    private static readonly System.Reflection.MethodInfo IsNaN = new Func<double, bool>(double.IsNaN).Method;
+
+    private static readonly Dictionary<Comparison, System.Linq.Expressions.ExpressionType> Comparisons = new()
+    {
+        [Comparison.Equal] = System.Linq.Expressions.ExpressionType.Equal,
+        [Comparison.NotEqual] = System.Linq.Expressions.ExpressionType.NotEqual,
+        [Comparison.Less] = System.Linq.Expressions.ExpressionType.LessThan,
+        [Comparison.LessOrEqual] = System.Linq.Expressions.ExpressionType.LessThanOrEqual,
+        [Comparison.Greater] = System.Linq.Expressions.ExpressionType.GreaterThan,
+        [Comparison.GreaterOrEqual] = System.Linq.Expressions.ExpressionType.GreaterThanOrEqual,
+    };
 
     // The tables below must mirror the Evaluate of every node exactly; CompileTests compares
     // them bit for bit. Tables rather than one big switch keep the stack frame of this
@@ -236,6 +309,7 @@ internal sealed class ExprCompiler
             EulerNumber => LinqExpression.Constant(Math.E),
             ImaginaryUnit => throw new InvalidOperationException(ImaginaryUnit.NoRealValue),
             Negate => LinqExpression.Negate(Emit(expr.Children[0])),
+            Piecewise piecewise => EmitPiecewise(piecewise),
             _ => EmitOwnEvaluate(expr),
         };
     }

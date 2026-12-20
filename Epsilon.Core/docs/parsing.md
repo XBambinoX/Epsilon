@@ -27,6 +27,7 @@ ExprParser.Parse("x + x").Print();   // x + x
 | Hyperbolic | `sinh cosh tanh coth sech csch`, `asinh acosh atanh` |
 | Other functions | `exp ln sqrt abs sign floor ceiling round` |
 | Two arguments | `min(a, b)`, `max(a, b)`, `log(x, base)`, `nthroot(x, n)` |
+| Cases | `piecewise(value, condition, ..., otherwise)` |
 
 Numbers are read exactly, as [rationals](numbers.md), and always use a decimal **point** —
 the parser ignores the current culture:
@@ -44,6 +45,22 @@ ExprParser.Parse("log(8, 2)").Evaluate(0);  // 3
 ```
 
 Function arguments always need parentheses: `sinx` is an error, not `sin(x)`.
+
+### Cases
+
+`piecewise` takes values, each followed by its condition; the first condition that holds gives the
+value. A last value without a condition is for the rest, which is undefined without one:
+
+```csharp
+Expr p = ExprParser.Parse("piecewise(x^2, x > 0, 0, x < 0, 10)");
+p.Evaluate(3);    // 9
+p.Evaluate(0);    // 10
+
+ExprParser.Parse("piecewise(1, 0 <= x < 1 & y != 0, 0)").Evaluate(("x", 0.5), ("y", 2));   // 1
+```
+
+Conditions compare with `<  <=  >  >=  =  !=`, in chains that go one way, and `&` joins those that
+must all hold.
 
 ## Precedence
 
@@ -110,6 +127,7 @@ Invalid input throws `FormatException` with a message saying what is wrong:
 | `sinx` | Expected '(' after function name 'sin'. |
 | `sin(x, y)` | Function 'sin' takes exactly 1 argument. |
 | `min(x)` | min requires exactly 2 arguments: min(a, b). |
+| `x < 1` | Unexpected '<': comparisons are only the conditions of piecewise(value, condition, ..., otherwise). |
 | 257 nested `(` | Expression is nested too deeply (at most 256 levels of parentheses, functions, signs and powers). |
 | `x + x + ...` with 501 terms | Expression is too deep (at most 500 levels); split it into smaller parts. |
 

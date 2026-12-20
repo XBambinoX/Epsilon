@@ -43,6 +43,8 @@ ExprParser.Parse("|x|").ToLatex();              // \left|x\right|
 ExprParser.Parse("exp(x)").ToLatex();           // e^{x}
 ExprParser.Parse("asin(x)").ToLatex();          // \arcsin\left(x\right)
 ExprParser.Parse("(-2)^x").ToLatex();           // \left(-2\right)^{x}
+ExprParser.Parse("piecewise(x, x > 0, 0)").ToLatex();
+    // \begin{cases} x & \text{if } x > 0 \\ 0 & \text{otherwise} \end{cases}
 ```
 
 The term order is the same as in `Print`. Functions without a standard LaTeX command are

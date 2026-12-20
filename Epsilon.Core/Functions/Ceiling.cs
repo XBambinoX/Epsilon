@@ -15,10 +15,7 @@ public sealed class Ceiling(Expr argument) : UnaryExpr(argument)
             "Use Evaluate for real values.");
 
     /// <inheritdoc/>
-    protected override Expr DifferentiateCore(string variable) => 
-        throw new NotSupportedException(
-            "The derivative of ceiling is not supported yet: it is 0 between the jumps but undefined " +
-            "at them, which needs piecewise expressions (planned for a future version).");
+    protected override Expr DifferentiateCore(string variable) => PiecewiseDerivative.Of(this, variable);
 
     /// <inheritdoc/>
     protected override Expr WithArgument(Expr argument) => new Ceiling(argument);

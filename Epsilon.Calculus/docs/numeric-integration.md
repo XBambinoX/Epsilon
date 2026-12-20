@@ -79,8 +79,8 @@ ExprParser.Parse("1/sqrt(abs(x^2 - 2))").Integrate(0, 2);    // 2.45216991381447
 
 ## Kinks, jumps and peaks
 
-The interval is also split at kinks and jumps (abs, sign, min and max, and floor, ceiling and
-round of linear arguments), at the peaks and steps of exponentials, sech, cosh, tanh and atan,
+The interval is also split at kinks and jumps (abs, sign, min and max, floor, ceiling and round
+of linear arguments, and where a piecewise expression changes its case), at the peaks and steps of exponentials, sech, cosh, tanh and atan,
 so a normal density far from 0 is found, and where the polynomials among the parts above turn,
 as the denominator of a narrow peak of a rational function does. Far out the nodes are too
 sparse to land on a peak this narrow, and every value they would see is 0:
@@ -89,9 +89,18 @@ sparse to land on a peak this narrow, and every value they would see is 0:
 ExprParser.Parse("abs(x)").Integrate(-1, 2);                    // 2.499999999999999
 ExprParser.Parse("min(x, 1 - x)").Integrate(0, 1);             // 0.24999999999999992
 ExprParser.Parse("floor(x)").Integrate(0, 3.5);                 // 4.500000000000001
+ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2);   // 3.3333333333333353
+ExprParser.Parse("piecewise(1, 0 < x < 1, 0)").Integrate(-10, 10);   // 1
 ExprParser.Parse("exp(-(x - 200)^2)").Integrate(double.NegativeInfinity, double.PositiveInfinity);   // 1.772453850905513
 ExprParser.Parse("sech(10*(x - 1000))^2").Integrate(double.NegativeInfinity, double.PositiveInfinity);   // 0.19999999999998613
 ExprParser.Parse("1/(1 + 1e10*(x - 1000)^2)").Integrate(-1e300, 1e300);   // 3.1415926535897935E-05
+```
+
+A single point where the integrand is undefined doesn't matter, such as the integers in the
+derivative of x floor(x), piecewise(floor(x), x != floor(x)):
+
+```csharp
+ExprParser.Parse("x*floor(x)").Differentiate("x").Integrate(0, 3);   // 3
 ```
 
 A piece that doesn't converge, around a sharp peak, is split in two until the peak is next to

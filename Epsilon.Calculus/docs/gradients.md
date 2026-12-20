@@ -46,6 +46,24 @@ gradient.Evaluate(("x", 1), ("y", 2));   // [4, 0.5838531634528576]
 gradient.Compile("x", "y")(1, 2);        // [4, 0.5838531634528576]
 ```
 
+## Functions given by cases
+
+The derivatives of floor, ceiling, round, sign, min and max, and of a piecewise expression, are
+piecewise:
+
+```csharp
+var ridge = ExprParser.Parse("max(x^2, y)").Gradient("x", "y");
+
+ridge.Print();                           // [piecewise(2x, x^2 > y, 0, x^2 < y), piecewise(0, x^2 > y, 1, x^2 < y)]
+ridge.Evaluate(("x", 2), ("y", 1));      // [4, 0]
+ridge.Evaluate(("x", 1), ("y", 1));      // [NaN, NaN]
+
+ExprParser.Parse("floor(x)*y").Gradient("x", "y").Print();   // [piecewise(0, x != floor(x)), floor(x)]
+```
+
+There is no derivative where two cases meet, as on x^2 = y, or where a step jumps, as floor(x)
+does at the integers: the value there is NaN.
+
 ## Gradient descent
 
 Steps against the gradient go downhill. On (x - 1)^2 + 2(y + 2)^2, from the origin:
@@ -89,4 +107,4 @@ f.DirectionalDerivative(Vector<Expr>.Parse("[cos(t), sin(t)]"), "x", "y").Print(
 |---|---|
 | `f.Gradient("x", "y", "x")` | `ArgumentException`: Variable 'x' is listed twice. |
 | `f.DirectionalDerivative([1, 0, 0], "x", "y")` | `ArgumentException`: The direction has 3 entries but there are 2 variables. |
-| `ExprParser.Parse("floor(x)*y").Gradient()` | `NotSupportedException`: floor, ceiling, round, sign, min and max have no derivatives yet |
+| `ExprParser.Parse("nthroot(2, x)*y").Gradient()` | `NotSupportedException`: the derivative of a root by its degree isn't supported |
