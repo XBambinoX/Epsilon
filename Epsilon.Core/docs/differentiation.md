@@ -52,16 +52,20 @@ ExprParser.Parse("x*y").Differentiate();
 | `asin acos atan` | e.g. `atan → 1 / (x^2 + 1)` |
 | all hyperbolic functions and their inverses | e.g. `sinh → cosh(x)` |
 | `abs` | `x / abs(x)` — undefined at 0, like the true derivative |
+| `floor`, `ceiling`, `round`, `sign` | 0, undefined at the jumps |
+| `min`, `max`, `piecewise` | by cases, undefined where two of them meet |
 
 ```csharp
 ExprParser.Parse("sqrt(x)").Differentiate("x").Print();        // 1 / (2sqrt(x))
 ExprParser.Parse("log(x, 2)").Differentiate("x").Print();      // 1 / (ln(2) * x)
 ExprParser.Parse("nthroot(x, 3)").Differentiate("x").Print();  // 1 / (3nthroot(x, 3)^2)
+ExprParser.Parse("sign(x)").Differentiate("x").Print();        // piecewise(0, x != 0)
+ExprParser.Parse("max(x^2, 1)").Differentiate("x").Print();    // piecewise(2x, x^2 > 1, 0, x^2 < 1)
+ExprParser.Parse("piecewise(x^2, x < 0, x)").Differentiate("x").Print();
+                                                               // piecewise(2x, x < 0, 1, x > 0)
 ```
 
-The derivatives of `floor`, `ceiling`, `round`, `sign`, `min`, `max`, and of `nthroot` with a
-degree that depends on the variable, need piecewise expressions and throw
-`NotSupportedException` for now — see [limitations](limitations.md#differentiation).
+Two gaps are listed in [limitations](limitations.md#differentiation).
 
 ## Example: a tangent line
 

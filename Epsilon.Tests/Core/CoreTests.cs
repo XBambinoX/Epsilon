@@ -1765,6 +1765,12 @@ public class NthRootSimplificationTests
         Expr expr = new NthRoot(new Constant(-8), new Constant(hugeOdd));
         Assert.Equal(new Negate(new NthRoot(new Constant(8), new Constant(hugeOdd))), expr.Simplify());
     }
+
+    [Fact]
+    public void Keeps_a_power_too_large_to_work_out()
+    {
+        Assert.Equal("2^10000000000", ExprParser.Parse("2^10000000000").Simplify().Print());
+    }
 }
 
 public class PrintRoundTripTests
@@ -2418,6 +2424,7 @@ public class QuotientConstantFactorTests
     [InlineData("exp(sqrt(x))/exp(sqrt(x))", "1", "exp(sqrt(x)) / exp(sqrt(x))")]
     [InlineData("0/(1 + sqrt(x))", "0", "0 / (sqrt(x) + 1)")]
     [InlineData("(1 + sqrt(x))^0", "1", "(sqrt(x) + 1)^0")]
+    [InlineData("ln(0)^0", "ln(0)^0", "ln(0)^0")]
     [InlineData("sqrt(x)^0", "1", "sqrt(x)^0")]
     [InlineData("0^(1 + sqrt(x))", "0", "0^(sqrt(x) + 1)")]
     [InlineData("sign(1 + sqrt(x))", "1", "sign(sqrt(x) + 1)")]
@@ -4295,6 +4302,17 @@ public class ReadmeExamplesTests
     public void Differentiation()
     {
         Assert.Equal("x^2 + 3y^2", ExprParser.Parse("x^2 * y + y^3").Differentiate("y").Print());
+    }
+
+    [Fact]
+    public void Cases()
+    {
+        Expr p = ExprParser.Parse("piecewise(x^2, x > 0, 0, x < 0, 10)");
+
+        Assert.Equal(10, p.Evaluate(0));
+        Assert.Equal("piecewise(2x, x > 0, 0, x < 0)", p.Differentiate("x").Print());
+        Assert.Equal("piecewise(2x, x^2 > 1, 0, x^2 < 1)", ExprParser.Parse("max(x^2, 1)").Differentiate("x").Print());
+        Assert.Equal(1, ExprParser.Parse("piecewise(1, 0 <= x < 1 & y != 0, 0)").Evaluate(("x", 0), ("y", 2)));
     }
 
     [Fact]

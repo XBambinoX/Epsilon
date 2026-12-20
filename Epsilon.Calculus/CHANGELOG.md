@@ -5,7 +5,7 @@ All notable changes to the `Epsilon.Calculus` package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.1] - 2026-12-20
 
 The release for `Epsilon` 1.5.0, which brought piecewise expressions and with them the
 derivatives of floor, ceiling, round, sign, min and max. It depends on `Epsilon` 1.5.0 or later,
@@ -253,7 +253,8 @@ later.
 
 See [Known limitations](docs/limitations.md).
 
-[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/calculus-v1.2.0...HEAD
+[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/calculus-v1.2.1...HEAD
+[1.2.1]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.2.1
 [1.2.0]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.2.0
 [1.1.1]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.1.1
 [1.1.0]: https://github.com/XBambinoX/Epsilon/releases/tag/calculus-v1.1.0

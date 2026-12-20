@@ -1,6 +1,6 @@
 # API reference
 
-Every public type and member of the `Epsilon` package, version 1.4.0, grouped by topic. All
+Every public type and member of the `Epsilon` package, version 1.5.0, grouped by topic. All
 types are in the namespace `Epsilon.Core`. Each entry has a one-line description; the linked
 guides explain the details, and your IDE shows the full XML documentation for every member.
 
@@ -44,7 +44,7 @@ The immutable expression tree that everything else works on. Guide: [Expressions
 | `double Evaluate(IReadOnlyDictionary<string, double> bindings)` | Real value with the given variable values; NaN or ±∞ where undefined. Throws `ArgumentException` for a missing variable. |
 | `double Evaluate(params (string Name, double Value)[] bindings)` | The same, with values as pairs: `Evaluate(("x", 1), ("y", 2))`. |
 | `double Evaluate(double x)` | Value of an expression with at most one variable; the argument is ignored for a constant expression. |
-| `ComplexNumber EvaluateComplex(IReadOnlyDictionary<string, ComplexNumber> bindings)` | Complex value, principal branches. Throws `NotSupportedException` for `floor`, `ceiling`, `round`, `sign`, `min`, `max`. |
+| `ComplexNumber EvaluateComplex(IReadOnlyDictionary<string, ComplexNumber> bindings)` | Complex value, principal branches. Throws `NotSupportedException` for `floor`, `ceiling`, `round`, `sign`, `min`, `max`, and for a condition such as `x > 0` with a side that isn't real. |
 | `ComplexNumber EvaluateComplex(params (string Name, ComplexNumber Value)[] bindings)` | The same, with values as pairs. |
 | `ComplexNumber EvaluateComplex(ComplexNumber x)` | Complex value of an expression with at most one variable. |
 | `Func<double, double> Compile()` | A compiled delegate of an expression with at most one variable: exactly the values of `Evaluate(double x)`, many times faster. Doesn't simplify; shared subexpressions are computed once. Throws `InvalidOperationException` for two or more variables or for `i`. |

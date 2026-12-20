@@ -209,13 +209,24 @@ ExprParser.Parse("(sqrt(2) - 1)*(sqrt(2) + 1)").Simplify().Print();   // 1
 ExprParser.Parse("1/(sqrt(2) + sqrt(3))").Simplify().Print();    // 1 / (sqrt(2) + sqrt(3))
 ```
 
-Other numbers get `abs` and `sign` from their value, where it is clear of rounding. A number
-that is 0 without being recognized as such, like `cos(3pi/8) - sin(pi/8)`, keeps its `abs`:
+Other numbers get `abs`, `sign`, `min` and `max` from their value, where it is clear of rounding.
+A number that is 0 without being recognized as such, like `cos(3pi/8) - sin(pi/8)`, keeps its
+`abs`:
 
 ```csharp
 ExprParser.Parse("abs(1 - pi)").Simplify().Print();                    // π - 1
 ExprParser.Parse("sign(cos(2))").Simplify().Print();                   // -1
+ExprParser.Parse("min(3, pi)").Simplify().Print();                     // 3
 ExprParser.Parse("abs(cos(3pi/8) - sin(pi/8))").Simplify().Print();    // abs(cos(3 * π / 8) - sin(π / 8))
+```
+
+**Cases** are simplified under their own conditions. One that can't be reached goes, and
+neighbours with the same value join:
+
+```csharp
+ExprParser.Parse("piecewise(abs(x), x > 0, 0)").Simplify().Print();        // piecewise(x, x > 0, 0)
+ExprParser.Parse("piecewise(1, x > 0, 2, x > 1, 3)").Simplify().Print();   // piecewise(1, x > 0, 3)
+ExprParser.Parse("piecewise(1, x > 0, 1, x < 0)").Simplify().Print();      // piecewise(1, x != 0)
 ```
 
 Where a function is undefined it stays as it is: `tan(pi/2)` and `csc(0)` are not folded.
@@ -253,7 +264,7 @@ The mode is the one of `Simplify` (see below): `(sqrt(x) + 1)^2` expands to
 for x < 0.
 
 The result can be much longer than the input: `(x + 1)^n` has n + 1 terms and
-`(x + y + z)^n` about n^2/2. `(x + 1)^100` takes about 50 ms.
+`(x + y + z)^n` about n^2/2. `(x + 1)^100` takes about 25 ms.
 
 ## Generic and Strict mode
 
@@ -282,6 +293,7 @@ More examples of the difference:
 | `x^3/x` | `x^2` | `x^3 / x` | x = 0 |
 | `0/x` | `0` | `0 / x` | x = 0 |
 | `0*ln(x)` | `0` | `0 * ln(x)` | x <= 0 |
+| `ln(x)^0` | `1` | `ln(x)^0` | x <= 0 |
 | `x/y - x/y` | `0` | `0 / y` | y = 0 |
 | `1/(2/x)` | `x / 2` | `1 / (2 / x)` | x = 0 |
 | `sqrt(x)^2` | `x` | `sqrt(x)^2` | x < 0 |
@@ -295,12 +307,13 @@ Rewrites that change no domain, like `sin(x)/cos(x) = tan(x)`, happen in both mo
 expression is undefined, or before solving an equation, so that `x^2/x = 0` has no solution
 at 0.
 
-Even Generic mode never folds a literal `0/0`, or 0 times something undefined everywhere, and
-never changes a value that is defined:
+Even Generic mode never folds a literal `0/0`, or 0 times something undefined everywhere, never
+drops the conditions of a `piecewise`, and never changes a value that is defined:
 
 ```csharp
 ExprParser.Parse("0/0").Simplify().Print();       // 0 / 0
 ExprParser.Parse("0*ln(0)").Simplify().Print();   // 0 * ln(0)
+ExprParser.Parse("0*piecewise(1, x > 0)").Simplify().Print();   // piecewise(0, x > 0)
 ```
 
 ## Cost

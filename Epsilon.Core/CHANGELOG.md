@@ -5,6 +5,36 @@ All notable changes to the `Epsilon` package are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-20
+
+Expressions given by cases, and with them the derivatives of `floor`, `ceiling`, `round`, `sign`,
+`min` and `max`. Update `Epsilon.Calculus` to 1.2.1 together with this version: 1.2.0 can miss a
+narrow case of a piecewise integrand.
+
+### Added
+
+- `Piecewise`: `new Piecewise([(x.Pow(2), x > 0), (0, x < 0)], otherwise: 10)`. The operators
+  `<`, `<=`, `>` and `>=` on `Expr` build its conditions. It can be evaluated, compiled,
+  simplified, differentiated and written with `Print` and `ToLatex`.
+- `ExprParser` reads `piecewise(x^2, x > 0, 0, x < 0, 10)`, with conditions such as
+  `0 <= x < 1 & y != 0`.
+- Derivatives of `floor`, `ceiling`, `round`, `sign`, `min` and `max`, which threw
+  `NotSupportedException`: that of `max(x^2, 1)` is `piecewise(2x, x^2 > 1, 0, x^2 < 1)`.
+
+### Changed
+
+- `Simplify` takes about 30% less time and `Expand` about half as long, with 20 to 65% less
+  memory. Series, limits and integrals of `Epsilon.Calculus` take 25 to 40% less time with it.
+- `min` and `max` give the argument known to be the smaller or the larger: `max(x, x + 1)` gives
+  `x + 1` and `min(3, pi)` gives `3`. `abs(x)` gives `-x` for x assumed non-positive.
+
+### Fixed
+
+- Strict mode lost the domain of a part that is defined only for some x:
+  `(1 + sqrt(x))/(1 + sqrt(x))` and `ln(x)^0` gave `1`. Both stay now, and `ln(0)^0`, undefined
+  everywhere, stays in Generic mode too.
+- `Simplify` threw `OverflowException` for `2^10000000000`, which now stays as it is.
+
 ## [1.4.0] - 2026-11-23
 
 Root finding moves out of the core into the new package `Epsilon.Solving`, which solves
@@ -314,7 +344,8 @@ First public release of the core library, published on NuGet as `Epsilon` (names
 
 See [docs/limitations.md](docs/limitations.md).
 
-[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/core-v1.4.0...HEAD
+[Unreleased]: https://github.com/XBambinoX/Epsilon/compare/core-v1.5.0...HEAD
+[1.5.0]: https://github.com/XBambinoX/Epsilon/releases/tag/core-v1.5.0
 [1.4.0]: https://github.com/XBambinoX/Epsilon/releases/tag/core-v1.4.0
 [1.3.0]: https://github.com/XBambinoX/Epsilon/releases/tag/core-v1.3.0
 [1.2.0]: https://github.com/XBambinoX/Epsilon/releases/tag/core-v1.2.0
