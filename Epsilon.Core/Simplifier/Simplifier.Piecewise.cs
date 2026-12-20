@@ -200,7 +200,7 @@ public static partial class Simplifier
     }
 
     private static bool HasCasesAsFactor(Expr expr) =>
-        expr is Piecewise || expr is Multiply or Divide or Negate && expr.Children.Any(HasCasesAsFactor);
+        AnyFactor(expr, static factor => factor is Piecewise);
 
     // f(piecewise(a, c, b)) = piecewise(f(a), c, f(b)). Null unless expr has just one Piecewise,
     // itself without another inside if not nested.
@@ -427,7 +427,7 @@ public static partial class Simplifier
             if (term is Constant { Value: var value })
                 constant += coefficient * value;
             else
-                (HasVariables(term) ? terms : numbers).Add((coefficient, term));
+                (term.HasVariables() ? terms : numbers).Add((coefficient, term));
         }
 
         if (terms.Count == 0 || terms.Exists(t => t.Coefficient.IsZero))
@@ -438,11 +438,11 @@ public static partial class Simplifier
         if (terms[0].Coefficient.Sign < 0)
             (scale, comparison) = (-scale, comparison.Reversed());
 
-        Expr right = new Constant(-constant * scale);
+        Expr right = -constant * scale;
         if (numbers.Count > 0)
         {
             right = BuildSum(numbers.ConvertAll(n => (-n.Coefficient * scale, n.Term)), -constant * scale).Simplify();
-            if (right is not Constant && !(RealValue(right) is { } value && double.IsFinite(value)))
+            if (FiniteValue(right) is null)
                 return null;
         }
 
@@ -471,7 +471,7 @@ public static partial class Simplifier
         if (NodeCount(split.Left) + NodeCount(split.Right) >= NodeCount(typed.Left) + NodeCount(typed.Right))
             return typed;
 
-        return HasVariables(typed.Left) ? split : new Condition(split.Right, split.Comparison.Reversed(), split.Left);
+        return typed.Left.HasVariables() ? split : new Condition(split.Right, split.Comparison.Reversed(), split.Left);
     }
 
     // x < y for x - y < 0.

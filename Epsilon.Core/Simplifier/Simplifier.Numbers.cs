@@ -7,7 +7,7 @@ public static partial class Simplifier
 
     // A real value (min(1, pi) has no complex one) or a complex one (i, asin(2)).
     private static bool HasValue(Expr constant) =>
-        RealValue(constant) is { } x && double.IsFinite(x) ||
+        FiniteValue(constant) is not null ||
         ComplexValue(constant) is { } z && double.IsFinite(z.Real) && double.IsFinite(z.Imaginary);
 
     private static bool IsZeroValue(Expr constant) =>
@@ -25,39 +25,22 @@ public static partial class Simplifier
         catch (Exception e) when (e is ArithmeticException or InvalidOperationException or NotSupportedException) { return null; }
     }
 
+    // Null for an expression with variables too.
+    private static double? FiniteValue(Expr constant) =>
+        !constant.HasVariables() && RealValue(constant) is { } value && double.IsFinite(value) ? value : null;
+
     // The sign of a number's value, where that value is clear of the rounding of its largest part:
     // cos(3pi/8) - sin(pi/8) is 0 but evaluates to about 1e-17, and gets no sign.
-    private static int? NumericSign(Expr constant)
-    {
-        if (HasVariables(constant) || RealValue(constant) is not { } value || !double.IsFinite(value))
-            return null;
-
-        return Math.Abs(value) > 1e-10 * LargestPart(constant) ? Math.Sign(value) : null;
-    }
+    private static int? NumericSign(Expr constant) =>
+        FiniteValue(constant) is { } value && Math.Abs(value) > 1e-10 * LargestPart(constant) ? Math.Sign(value) : null;
 
     internal static int? SignOfNumber(Expr constant) =>
         constant is Constant { Value.Sign: var sign } ? sign : NumericSign(constant);
 
     private static double LargestPart(Expr constant) =>
         constant.Children.Aggregate(
-            RealValue(constant) is { } value && double.IsFinite(value) ? Math.Abs(value) : double.PositiveInfinity,
+            Math.Abs(FiniteValue(constant) ?? double.PositiveInfinity),
             (largest, part) => Math.Max(largest, LargestPart(part)));
-
-    private static bool TryEvaluateConstant(Expr e, out double value)
-    {
-        value = double.NaN;
-        if (e.HasVariables())
-            return false;
-        try
-        {
-            value = e.Evaluate(new Dictionary<string, double>());
-        }
-        catch (Exception error) when (error is InvalidOperationException or ArithmeticException or NotSupportedException)
-        {
-            return false;
-        }
-        return double.IsFinite(value);
-    }
 
     // Rounding c / period is exact only well away from a half, where the inverse jumps, and for
     // moderate c: then atan(tan(c)) = c - k pi for the nearest k.
@@ -67,7 +50,7 @@ public static partial class Simplifier
     private static bool TryTurns(Expr c, double period, out long k, out double offset)
     {
         (k, offset) = (0, 0);
-        if (!TryEvaluateConstant(c, out double value))
+        if (FiniteValue(c) is not { } value)
             return false;
 
         double turns = value / period;
@@ -85,7 +68,9 @@ public static partial class Simplifier
 
     private static readonly Rational Half = new(1, 2);
 
-    private static bool IsConstantOne(Expr e) => e is Constant c && c.Value.IsOne;
+    private static bool IsZero(Expr e) => e is Constant { Value.IsZero: true };
+
+    private static bool IsOne(Expr e) => e is Constant { Value.IsOne: true };
 
     private static bool IsIntegerConstant(Expr e) => e is Constant { Value.IsInteger: true };
 
@@ -96,10 +81,10 @@ public static partial class Simplifier
     private static Expr ImaginaryUnitPower(System.Numerics.BigInteger n) =>
         (int)((n % 4 + 4) % 4) switch
         {
-            0 => new Constant(1),
-            1 => new ImaginaryUnit(),
-            2 => new Constant(-1),
-            _ => new Negate(new ImaginaryUnit())
+            0 => 1,
+            1 => Expr.I,
+            2 => -1,
+            _ => -Expr.I
         };
 
     private static Expr? ShorterSurd(Expr expr) =>

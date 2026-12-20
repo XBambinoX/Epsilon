@@ -21,7 +21,7 @@ public static partial class Simplifier
         {
             // 0/d, a cancelled term kept for d != 0, is 0 times 1/d: it goes too if others keep d != 0.
             var (coef, term) = rawTerm is Divide(Constant { Value.IsZero: true }, var d)
-                ? (Rational.Zero, new Divide(new Constant(1), d))
+                ? (Rational.Zero, 1 / d)
                 : (rawCoef, rawTerm);
 
             if (term is Constant c)
@@ -94,7 +94,7 @@ public static partial class Simplifier
             }
 
             // In the form 0 * u simplifies to, 0 / y for x/y, so the next pass keeps it as it is.
-            terms.Add((Rational.One, SimplifyCached(new Multiply(new Constant(0), term), assumptions, mode, cache)));
+            terms.Add((Rational.One, SimplifyCached(0 * term, assumptions, mode, cache)));
         }
     }
 
@@ -128,43 +128,23 @@ public static partial class Simplifier
     private static void AddTermsFromTheEnd(
         Expr e, Rational sign, bool simplified, Func<Expr, Expr> simplifyTerm, List<(Rational Coefficient, Expr Term)> terms)
     {
-        while (true)
-        {
-            switch (e)
-            {
-                case Add(var l, var r):
-                    if (r is Add or Subtract)
-                        AddTermsFromTheEnd(r, sign, simplified, simplifyTerm, terms);
-                    else
-                        AddTerm(r, sign, simplified, simplifyTerm, terms);
-                    e = l;
-                    continue;
-                case Subtract(var l, var r):
-                    if (r is Add or Subtract)
-                        AddTermsFromTheEnd(r, -sign, simplified, simplifyTerm, terms);
-                    else
-                        AddTerm(r, -sign, simplified, simplifyTerm, terms);
-                    e = l;
-                    continue;
-                default:
-                    AddTerm(e, sign, simplified, simplifyTerm, terms);
-                    return;
-            }
-        }
-    }
+        for (; e is Add or Subtract; e = e.Children[0])
+            AddTermsFromTheEnd(e.Children[1], e is Subtract ? -sign : sign, simplified, simplifyTerm, terms);
 
-    private static void AddTerm(
-        Expr e, Rational sign, bool simplified, Func<Expr, Expr> simplifyTerm, List<(Rational Coefficient, Expr Term)> terms)
-    {
-        Expr simplifiedTerm = simplified ? e : simplifyTerm(e);
-        if (simplifiedTerm is Add or Subtract)
+        if (!simplified && simplifyTerm(e) is var simpler && !ReferenceEquals(simpler, e))
         {
-            AddTermsFromTheEnd(simplifiedTerm, sign, simplified: true, simplifyTerm, terms);
+            AddTermsFromTheEnd(simpler, sign, simplified: true, simplifyTerm, terms);
             return;
         }
 
-        var (coef, term) = ExtractCoefficient(simplifiedTerm);
-        terms.Add((coef * sign, term));
+        var (coefficient, term) = ExtractCoefficient(e);
+        terms.Add((coefficient * sign, term));
+    }
+
+    private static void RemoveTerms(List<(Rational Coefficient, Expr Term)> terms, HashSet<int> indices)
+    {
+        int i = 0;
+        terms.RemoveAll(_ => indices.Contains(i++));
     }
 
     private static Expr Negated(Expr sum) =>
@@ -175,30 +155,19 @@ public static partial class Simplifier
     internal static Expr BuildSum(IReadOnlyList<(Rational Coefficient, Expr Term)> terms, Rational constant)
     {
         static Expr Rebuild(Rational coef, Expr term) =>
-            coef.IsOne ? term :
-            coef.Equals(Rational.MinusOne) ? new Negate(term) :
-            new Multiply(new Constant(coef), term);
+            coef.IsOne ? term : coef == Rational.MinusOne ? -term : coef * term;
 
         if (terms.Count == 0)
-            return new Constant(constant);
+            return constant;
 
         Expr result = Rebuild(terms[0].Coefficient, terms[0].Term);
         for (int i = 1; i < terms.Count; i++)
         {
             var (coef, term) = terms[i];
-            result = coef.Sign < 0
-                ? new Subtract(result, Rebuild(-coef, term))
-                : new Add(result, Rebuild(coef, term));
+            result = coef.Sign < 0 ? result - Rebuild(-coef, term) : result + Rebuild(coef, term);
         }
 
-        if (!constant.IsZero)
-        {
-            result = constant.Sign < 0
-                ? new Subtract(result, new Constant(-constant))
-                : new Add(result, new Constant(constant));
-        }
-
-        return result;
+        return constant.IsZero ? result : constant.Sign < 0 ? result - -constant : result + constant;
     }
 
     // A sum of numbers a + b sqrt(d) as one, term by term: (sqrt(2) - 2)/2 + 1 = sqrt(2)/2.

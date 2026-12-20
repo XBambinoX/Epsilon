@@ -20,23 +20,11 @@ public static partial class Simplifier
 
         foreach (List<int> component in LinkedByDenominators(terms))
         {
-            Expr sum = BuildSum([.. component.Select(i => terms[i])], Rational.Zero).Canonicalize();
+            Expr sum = BuildSum(component.ConvertAll(i => terms[i]), Rational.Zero).Canonicalize();
             if (cache.Uncombined.Contains(sum))
                 continue;
 
-            Expr after;
-            Rational weight;
-            bool cancelled;
-            t_combiningFractions = true;
-            try
-            {
-                after = OverCommonDenominator(
-                    [.. component.Select(i => FractionParts.Of(terms[i].Coefficient, terms[i].Term))], mode, out weight, out cancelled);
-            }
-            finally
-            {
-                t_combiningFractions = false;
-            }
+            var (after, weight, cancelled) = CombiningFractions(() => OverCommonDenominator(component.ConvertAll(i => terms[i]), mode));
             bool simpler = (DenominatorWeight(after) < weight || cancelled) && NodeCount(after) < NodeCount(sum) &&
                            KeepsDomain([sum], after, assumptions, mode);
             if (!simpler)
@@ -58,26 +46,24 @@ public static partial class Simplifier
         terms.RemoveAll(t => t.Coefficient.IsZero);
     }
 
+    private static T CombiningFractions<T>(Func<T> combine)
+    {
+        bool before = t_combiningFractions;
+        t_combiningFractions = true;
+        try { return combine(); }
+        finally { t_combiningFractions = before; }
+    }
+
     // Numbers in denominators, sqrt(3) and pi included, are coefficients and link nothing.
     private static bool HasDenominator(Expr term) => term switch
     {
-        Divide(_, var d) => HasVariable(d),
-        Power(var b, Constant { Value.Sign: < 0 }) => HasVariable(b),
-        Power(Divide(_, var d), _) => HasVariable(d),
+        Divide(_, var d) => d.HasVariables(),
+        Power(var b, Constant { Value.Sign: < 0 }) => b.HasVariables(),
+        Power(Divide(_, var d), _) => d.HasVariables(),
         Multiply(var l, var r) => HasDenominator(l) || HasDenominator(r),
         Negate(var a) => HasDenominator(a),
         _ => false,
     };
-
-    private static bool HasVariable(Expr e)
-    {
-        if (e is Variable)
-            return true;
-        foreach (Expr child in e.Children)
-            if (HasVariable(child))
-                return true;
-        return false;
-    }
 
     // Groups of two or more terms with a base in their denominators, or one with a base below
     // that another has above in a root: sqrt(r) - x^2/sqrt(r). x + 1/x isn't put together, as
@@ -90,7 +76,7 @@ public static partial class Simplifier
             if (HasDenominator(term))
                 VisitBases(term, false, 1, (b, k, isBelow) =>
                 {
-                    if (isBelow && HasVariable(b))
+                    if (isBelow && b.HasVariables())
                     {
                         below.Add(b);
                         if (!k.IsInteger)
@@ -130,21 +116,21 @@ public static partial class Simplifier
     // (sum of c N L/D) / L, with L the product of the highest power of every base below, its
     // total power, and whether terms of the numerator cancelled. The numerator, multiplied out, is
     // put over its own common denominator in turn: -sqrt(r) + 3x^2/sqrt(r) + ... has one.
-    private static Expr OverCommonDenominator(
-        List<FractionParts> parts, SimplifyMode mode, out Rational weight, out bool cancelled, int depth = 0)
+    private static (Expr Sum, Rational Weight, bool Cancelled) OverCommonDenominator(
+        List<(Rational Coefficient, Expr Term)> terms, SimplifyMode mode, int depth = 0)
     {
-        Expr numerator = CommonNumerator(parts, mode, out Expr denominator, out weight, out cancelled, depth);
-        return new Divide(numerator, denominator).Simplify(mode);
+        var (numerator, denominator, weight, cancelled) = CommonNumerator(terms, mode, depth);
+        return ((numerator / denominator).Simplify(mode), weight, cancelled);
     }
 
-    private static Expr CommonNumerator(
-        List<FractionParts> parts, SimplifyMode mode, out Expr denominator, out Rational weight, out bool cancelled, int depth = 0)
+    private static (Expr Numerator, Expr Denominator, Rational Weight, bool Cancelled) CommonNumerator(
+        List<(Rational Coefficient, Expr Term)> terms, SimplifyMode mode, int depth = 0)
     {
+        List<FractionParts> parts = terms.ConvertAll(t => FractionParts.Of(t.Coefficient, t.Term));
         var common = new Dictionary<Expr, Rational>();
         foreach (FractionParts p in parts)
             foreach (var (b, k) in p.Bottom)
                 common[b] = common.TryGetValue(b, out Rational m) && m >= k ? m : k;
-        weight = Weight(common);
 
         // Each numerator is multiplied out on its own, so that terms that cancel in the sum show.
         Expr? numerator = null;
@@ -160,49 +146,36 @@ public static partial class Simplifier
             }
             Expr term = PowerProduct(p.Coefficient, factors).Expand(mode);
             separate += TermCount(term);
-            numerator = numerator is null ? term : new Add(numerator, term);
+            numerator = numerator is null ? term : numerator + term;
         }
 
         Expr expanded = numerator!.Simplify(mode);
-        cancelled = TermCount(expanded) < separate;
+        bool cancelled = TermCount(expanded) < separate;
         if (depth < MaxFractionDepth && CollectTerms(expanded, term => term) is { Count: > 1 } inner && inner.Any(t => HasDenominator(t.Term)))
         {
-            expanded = OverCommonDenominator([.. inner.Select(t => FractionParts.Of(t.Coefficient, t.Term))], mode, out _, out bool innerCancelled, depth + 1);
+            (expanded, _, bool innerCancelled) = OverCommonDenominator(inner, mode, depth + 1);
             cancelled |= innerCancelled;
         }
-        denominator = PowerProduct(Rational.One, common);
-        return expanded;
+        return (expanded, PowerProduct(Rational.One, common), Weight(common), cancelled);
     }
 
     // n / (S * rest) with S a sum with fractions in it, S = N/L: n L / (N * rest), and so for S^k.
-    private static bool TryClearFractionsBelow(Expr n, Expr d, Assumptions assumptions, SimplifyMode mode, out Expr? result)
+    private static Expr? WithoutFractionsBelow(Expr n, Expr d, Assumptions assumptions, SimplifyMode mode)
     {
-        result = null;
         if (SumWithFractions(d) is not { } sum)
-            return false;
+            return null;
 
-        Expr numerator, common;
-        bool combining = t_combiningFractions;
-        t_combiningFractions = true;
-        try
-        {
-            numerator = CommonNumerator(
-                [.. CollectTerms(sum, term => term).Select(t => FractionParts.Of(t.Coefficient, t.Term))], mode, out common, out _, out _);
-        }
-        finally
-        {
-            t_combiningFractions = combining;
-        }
-        if (numerator is Constant { Value.IsZero: true } || HasDenominator(numerator) || HasFractionTerm(numerator) ||
-            !NonZeroForDomain(common, assumptions, mode))
-            return false;
+        var (numerator, common, _, _) = CombiningFractions(() => CommonNumerator(CollectTerms(sum, static term => term), mode));
+        if (IsZero(numerator) || HasDenominator(numerator) || HasFractionTerm(numerator) || !NonZeroForDomain(common, assumptions, mode))
+            return null;
 
         int power = 1;
         Expr below = Replaced(d, sum, numerator, ref power);
         if (ReferenceEquals(below, d))
-            return false;
-        result = new Divide(new Multiply(n, power == 1 ? common : new Power(common, new Constant(power))), below);
-        return KeepsDomain([n, d], result, assumptions, mode);
+            return null;
+
+        Expr cleared = n * (power == 1 ? common : common.Pow(power)) / below;
+        return KeepsDomain([n, d], cleared, assumptions, mode) ? cleared : null;
     }
 
     // d with the sum in it replaced by its numerator, and the power the sum is raised to.
@@ -240,17 +213,13 @@ public static partial class Simplifier
         _ => null,
     };
 
-    private static bool HasFractionTerm(Expr sum) => sum switch
-    {
-        Add(var l, var r) => HasFractionTerm(l) || HasFractionTerm(r),
-        Subtract(var l, var r) => HasFractionTerm(l) || HasFractionTerm(r),
-        _ => HasDenominator(sum),
-    };
+    private static bool HasFractionTerm(Expr sum) =>
+        sum is Add or Subtract ? sum.Children.Any(HasFractionTerm) : HasDenominator(sum);
 
-    private static int TermCount(Expr e) => e is Constant { Value.IsZero: true } ? 0 : CollectTerms(e, term => term).Count;
+    private static int TermCount(Expr e) => IsZero(e) ? 0 : CollectTerms(e, term => term).Count;
 
     private static Rational Weight(Dictionary<Expr, Rational> bases) =>
-        bases.Where(b => HasVariable(b.Key)).Aggregate(Rational.Zero, (sum, b) => sum + b.Value);
+        bases.Where(b => b.Key.HasVariables()).Aggregate(Rational.Zero, (sum, b) => sum + b.Value);
 
     // The highest total power below in the terms of e: 0 once everything has cancelled.
     private static Rational DenominatorWeight(Expr e) =>
@@ -258,9 +227,9 @@ public static partial class Simplifier
 
     private static Expr PowerProduct(Rational coefficient, Dictionary<Expr, Rational> factors)
     {
-        Expr result = new Constant(coefficient);
+        Expr result = coefficient;
         foreach (var (b, k) in factors)
-            result = new Multiply(result, k.IsOne ? b : k == Half ? new Sqrt(b) : new Power(b, new Constant(k)));
+            result *= k.IsOne ? b : k == Half ? new Sqrt(b) : b.Pow(k);
         return result;
     }
 

@@ -223,7 +223,7 @@ internal static class ExactValues
     private static Expr? PiTimes(Rational? q) => q is Rational value ? Times(value, new Pi()) : null;
 
     // c * atom written as Simplify writes it: 2sqrt(2), sqrt(2) / 2, -sqrt(3) / 2, 2 * pi / 3.
-    private static Expr Times(Rational coefficient, Expr? atom)
+    internal static Expr Times(Rational coefficient, Expr? atom)
     {
         if (atom is null || coefficient.IsZero)
             return new Constant(coefficient);

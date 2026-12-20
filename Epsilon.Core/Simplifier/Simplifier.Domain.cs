@@ -7,7 +7,7 @@ public static partial class Simplifier
     // Generic mode still rejects a literal 0, so 0/0 and similar are never folded.
     private static bool NonZeroForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
         mode == SimplifyMode.Generic
-            ? !(expr is Constant c && c.Value.IsZero)
+            ? !IsZero(expr)
             : expr.IsProvablyNonZero(assumptions);
 
     private static bool NonNegativeForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
@@ -45,7 +45,7 @@ public static partial class Simplifier
         }
 
         if (!hasVariables)
-            return (real ? RealValue(expr) is { } value && double.IsFinite(value) : HasValue(expr)) ? false : null;
+            return (real ? FiniteValue(expr) is not null : HasValue(expr)) ? false : null;
 
         return expr is Divide(_, var d) && !lastHasVariables && IsZeroValue(d) ? null : true;
     }
@@ -70,7 +70,7 @@ public static partial class Simplifier
 
     private static void AddDomainConditions(Expr expr, Assumptions assumptions, SimplifyMode mode, HashSet<(DomainKind, Expr)> conditions)
     {
-        if (!HasVariables(expr))
+        if (!expr.HasVariables())
             return;
 
         switch (expr)
@@ -139,7 +139,7 @@ public static partial class Simplifier
                 AddNonZero(expr.Children[0], assumptions, conditions);
                 break;
             default:
-                if (HasVariables(expr) && !expr.IsProvablyNonZero(assumptions))
+                if (expr.HasVariables() && !expr.IsProvablyNonZero(assumptions))
                     conditions.Add((DomainKind.NonZero, expr));
                 break;
         }
@@ -169,6 +169,4 @@ public static partial class Simplifier
         var domain = DomainConditions(after, assumptions, mode);
         return parts.All(part => DomainConditions(part, assumptions, mode).All(condition => IsImplied(condition, domain)));
     }
-
-    private static bool HasVariables(Expr expr) => expr.HasVariables();
 }

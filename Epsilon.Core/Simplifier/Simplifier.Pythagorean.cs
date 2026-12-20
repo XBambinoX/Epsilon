@@ -23,10 +23,10 @@ public static partial class Simplifier
 
         // c F, which is the constant for F = 1.
         Rational partCoefficient(Expr f, Rational c) =>
-            f is Constant { Value.IsOne: true } ? c : termIndex.TryGetValue(f, out int k) ? terms[k].Coefficient : Rational.Zero;
+            IsOne(f) ? c : termIndex.TryGetValue(f, out int k) ? terms[k].Coefficient : Rational.Zero;
         void AddPart(Expr f, Rational c, ref Rational constantSum)
         {
-            if (f is Constant { Value.IsOne: true })
+            if (IsOne(f))
                 constantSum += c;
             else if (termIndex.TryGetValue(f, out int k))
                 terms[k] = (terms[k].Coefficient + c, terms[k].Term);
@@ -135,7 +135,7 @@ public static partial class Simplifier
     {
         if (TryGetPythagoreanIdentity(term, out _, out _, out _, out _))
         {
-            yield return (new Constant(1), term);
+            yield return (1, term);
             yield break;
         }
         if (term is not Multiply)
@@ -148,9 +148,7 @@ public static partial class Simplifier
         {
             if (!TryGetPythagoreanIdentity(factors[i], out _, out _, out _, out _))
                 continue;
-            var rest = factors.Where((_, k) => k != i).ToList();
-            Expr f = rest.Count == 1 ? rest[0] : rest.Aggregate((product, factor) => new Multiply(product, factor)).Canonicalize();
-            yield return (f, factors[i]);
+            yield return (Product([.. factors.Where((_, k) => k != i)]).Canonicalize(), factors[i]);
         }
     }
 
@@ -158,19 +156,7 @@ public static partial class Simplifier
         e is Sin or Cos or Tan or Cot or Sec or Csc or Sinh or Cosh or Tanh or Coth or Sech or Csch
         || e.Children.Any(HasPythagoreanFunction);
 
-    private static bool IsSquareOf<TFunction>(Expr term, out Expr argument) where TFunction : UnaryExpr
-    {
-        if (term is Power(TFunction f, Constant e) && e.Value == 2)
-        {
-            argument = f.Argument;
-            return true;
-        }
+    private static Expr Square(Expr expr) => expr.Pow(2);
 
-        argument = null!;
-        return false;
-    }
-
-    private static Expr Square(Expr expr) => new Power(expr, new Constant(2));
-
-    private static Expr Times(Expr f, Expr square) => f is Constant { Value.IsOne: true } ? square : new Multiply(f, square).Canonicalize();
+    private static Expr Times(Expr f, Expr square) => IsOne(f) ? square : (f * square).Canonicalize();
 }

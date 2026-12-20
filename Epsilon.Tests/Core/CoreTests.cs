@@ -2565,8 +2565,55 @@ public class SquareRootAsPowerTests
     }
 }
 
+public class QuotientOfPowersTests
+{
+    [Theory]
+    [InlineData("y^n / y^m", "y^(n - m)", "y^n / y^m")]
+    [InlineData("y^n / y", "y^(n - 1)", "y^n / y")]
+    [InlineData("y / y^n", "y^(-n + 1)", "y / y^n")]
+    [InlineData("y^n / sqrt(y)", "y^(n - 1/2)", "y^n / sqrt(y)")]
+    [InlineData("a * y^n / y", "a * y^(n - 1)", "a * y^n / y")]
+    [InlineData("z * y^n / y", "y^(n - 1) * z", "y^n * z / y")]
+    [InlineData("(x*y)^n / (x*y)", "(x * y)^(n - 1)", "(x * y)^n / (x * y)")]
+    [InlineData("x*y / (x*y)^n", "(x * y)^(-n + 1)", "x * y / (x * y)^n")]
+    [InlineData("(2*x)^(3/2) / (2*x)", "sqrt(2x)", "(2x)^(3/2) / (2x)")]
+    [InlineData("3*(2*x)^(3/2) / (2*x)", "3sqrt(2x)", "3(2x)^(3/2) / (2x)")]
+    [InlineData("sqrt(x*y) / (x*y)^2", "1 / (x * y)^(3/2)", "sqrt(x * y) / (x * y)^2")]
+    [InlineData("(x^2)^n / x^2", "(x^2)^(n - 1)", "(x^2)^n / x^2")]
+    [InlineData("x^2 / (x^2)^n", "(x^2)^(-n + 1)", "x^2 / (x^2)^n")]
+    public void Powers_of_one_base_are_divided(string input, string generic, string strict)
+    {
+        Expr expr = ExprParser.Parse(input);
+        Assert.Equal(generic, expr.Simplify().Print());
+        Assert.Equal(strict, expr.Simplify(SimplifyMode.Strict).Print());
+    }
+
+    [Theory]
+    [InlineData("sin(x)/cos(x)", "tan(x)")]
+    [InlineData("cos(x)/sin(x)", "cot(x)")]
+    [InlineData("sin(x)^2/cos(x)^2", "tan(x)^2")]
+    [InlineData("cos(x)^2/sin(x)^2", "cot(x)^2")]
+    [InlineData("sin(x)^2/cos(y)^2", "sin(x)^2 / cos(y)^2")]
+    [InlineData("sin(x)^2/cos(x)", "sin(x)^2 / cos(x)")]
+    public void Sine_over_cosine_is_the_tangent(string input, string expected)
+    {
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify().Print());
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify(SimplifyMode.Strict).Print());
+    }
+}
+
 public class RationalPowerTests
 {
+    [Theory]
+    [InlineData("2^5000 / 2^4999", "2")]
+    [InlineData("(-2)^3", "-8")]
+    [InlineData("(2/3)^(-3)", "27/8")]
+    [InlineData("2^10000000000", "2^10000000000")] // threw an OverflowException
+    public void Integer_powers_of_numbers_are_exact_where_they_can_be_written(string input, string expected)
+    {
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify().Print());
+    }
+
     [Theory]
     [InlineData("1^(-3/2)", "1")]
     [InlineData("4^(-3/2)", "1/8")]
@@ -2663,6 +2710,8 @@ public class QuadraticSurdTests
     [InlineData("sign(1 - sqrt(2))", "-1")]
     [InlineData("sign(7 - 5*sqrt(2))", "-1")]                     // 49 < 50
     [InlineData("sign(sqrt(50) - 7)", "1")]
+    [InlineData("abs(1 - sqrt(3)/2)", "(2 - sqrt(3)) / 2")]
+    [InlineData("abs((1 - sqrt(5))/2)", "(sqrt(5) - 1) / 2")]
     [InlineData("1/(sqrt(2) + sqrt(3))", "1 / (sqrt(2) + sqrt(3))")] // two radicands
     [InlineData("x/(sqrt(3) + 2)", "x / (sqrt(3) + 2)")]             // only numbers
     public void Square_roots_leave_denominators_and_signs_are_exact(string input, string expected)
@@ -2740,6 +2789,8 @@ public class ExponentialLogarithmTests
     [InlineData("exp(ln(x) - ln(y))", "x / y", "exp(ln(x) - ln(y))")]
     [InlineData("exp(x - 2*ln(x))", "exp(x) / x^2", "exp(x - 2ln(x))")]
     [InlineData("exp(ln(x)/2 - 1)", "exp(-1) * sqrt(x)", "exp(ln(x) / 2 - 1)")]
+    [InlineData("e^(x + ln(y))", "y * exp(x)", "e^(x + ln(y))")]
+    [InlineData("e^(ln(x) - ln(y))", "x / y", "e^(ln(x) - ln(y))")]
     public void Logarithms_leave_an_exponential_where_their_arguments_are_positive(string input, string generic, string strict)
     {
         Expr expr = ExprParser.Parse(input);
@@ -4306,6 +4357,8 @@ public class NumericSignTests
     [InlineData("abs(pi - 355/113)", "355/113 - π")]                      // 2.7e-7, still clear of rounding
     [InlineData("sign(1 - pi)", "-1")]
     [InlineData("sign(atan(2) - 1)", "1")]
+    [InlineData("sign(2^60*sqrt(2) - 1630477228166597776)", "1")]  // a double can't tell these two from 0
+    [InlineData("sign(2^60*sqrt(2) - 1630477228166597777)", "-1")]
     [InlineData("abs(cos(3*pi/8) - sin(pi/8))", "abs(cos(3 * π / 8) - sin(π / 8))")]   // 0, evaluates to ~1e-17
     [InlineData("sign(nthroot(4, 8)^2 - sqrt(2))", "sign(nthroot(4, 8)^2 - sqrt(2))")]
     [InlineData("abs(sin(cos(3*pi/8) - sin(pi/8)))", "abs(sin(cos(3 * π / 8) - sin(π / 8)))")]
@@ -4315,6 +4368,18 @@ public class NumericSignTests
     {
         Assert.Equal(expected, ExprParser.Parse(input).Simplify().Print());
         Assert.Equal(expected, ExprParser.Parse(input).Simplify(SimplifyMode.Strict).Print());
+    }
+
+    [Theory]
+    [InlineData("sign(x)", "-1")]
+    [InlineData("sign(x^3 + x)", "-1")]
+    [InlineData("sign(1/x)", "-1")]
+    [InlineData("abs(x - 1)", "-x + 1")]
+    public void A_negative_argument_gives_its_sign(string input, string expected)
+    {
+        var negative = Assumptions.None.AssumeNegative("x");
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify(negative).Print());
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify(negative, SimplifyMode.Strict).Print());
     }
 
     [Theory]

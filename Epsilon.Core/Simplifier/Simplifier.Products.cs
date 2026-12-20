@@ -73,6 +73,41 @@ public static partial class Simplifier
         !(f is Add or Subtract && HasNegativeSign(f)) &&
         !(f is Power(_, Constant { Value: var e }) && (e.IsOne || e == Half));
 
+    private static Expr Product(List<Expr> factors) =>
+        factors.Count == 0 ? 1 : factors.Aggregate(static (product, factor) => product * factor);
+
+    private static Expr Quotient(List<Expr> top, List<Expr> bottom) =>
+        bottom.Count == 0 ? Product(top) : Product(top) / Product(bottom);
+
+    private static bool AnyFactor(Expr e, Func<Expr, bool> test)
+    {
+        if (e is not (Multiply or Divide or Negate))
+            return test(e);
+
+        foreach (Expr child in e.Children)
+            if (AnyFactor(child, test))
+                return true;
+        return false;
+    }
+
+    // Calls found(factor, below) for the factors of a product or quotient, also of one below when
+    // nested, and returns whether the minus signs leave it negative.
+    private static bool SplitFactors(Expr e, bool below, bool nested, Action<Expr, bool> found)
+    {
+        switch (e)
+        {
+            case Multiply(var l, var r):
+                return SplitFactors(l, below, nested, found) ^ SplitFactors(r, below, nested, found);
+            case Divide(var n, var d) when nested || !below:
+                return SplitFactors(n, below, nested, found) ^ SplitFactors(d, !below, nested, found);
+            case Negate(var a):
+                return !SplitFactors(a, below, nested, found);
+            default:
+                found(e, below);
+                return false;
+        }
+    }
+
     // Negations anywhere in the chain are pulled out into the coefficient, so that
     // -x * y * x merges to -(x^2*y) and x * (-y) * x * (-y) to x^2 * y^2.
     private static void FlattenProduct(Expr expr, List<Expr> factors, ref Rational coefficient)

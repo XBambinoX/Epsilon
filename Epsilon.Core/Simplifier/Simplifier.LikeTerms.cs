@@ -7,31 +7,21 @@ public static partial class Simplifier
     private static void CollectNegatedSums(List<(Rational Coefficient, Expr Term)> terms)
     {
         // A hash first, the same for S and -S: the full forms are built only where hashes meet.
-        Dictionary<int, List<int>>? hashes = null;
+        List<(int Index, int Hash)>? hashes = null;
         for (int i = 0; i < terms.Count; i++)
-        {
-            if (!HasSumFactor(terms[i].Term))
-                continue;
-            hashes ??= [];
-            int hash = SignFreeHash(terms[i].Term);
-            if (!hashes.TryGetValue(hash, out var same))
-                hashes[hash] = same = [];
-            same.Add(i);
-        }
-        if (hashes is null || hashes.Count == hashes.Values.Sum(same => same.Count))
+            if (HasSumFactor(terms[i].Term))
+                (hashes ??= []).Add((i, SignFreeHash(terms[i].Term)));
+        if (hashes is not { Count: > 1 })
             return;
 
-        var groups = new Dictionary<Expr, List<(int Index, int Sign)>>();
-        foreach (int i in hashes.Values.Where(same => same.Count > 1).SelectMany(same => same))
-        {
-            var (key, sign) = WithPositiveSums(terms[i].Term);
-            if (!groups.TryGetValue(key, out var members))
-                groups[key] = members = [];
-            members.Add((i, sign));
-        }
+        var groups = hashes
+            .GroupBy(h => h.Hash, h => h.Index).Where(same => same.Skip(1).Any()).SelectMany(same => same)
+            .Select(i => (Index: i, Sums: WithPositiveSums(terms[i].Term)))
+            .GroupBy(t => t.Sums.Key, t => (t.Index, t.Sums.Sign))
+            .Select(group => group.ToList()).Where(members => members.Count > 1).ToList();
 
         var removed = new HashSet<int>();
-        foreach (var members in groups.Values.Where(members => members.Count > 1))
+        foreach (var members in groups)
         {
             Rational total = members.Aggregate(Rational.Zero, (sum, m) => sum + terms[m.Index].Coefficient * m.Sign);
             // The form that keeps a positive coefficient: 3(1 - x) + 2(x - 1) = 1 - x, not -(x - 1).
@@ -39,9 +29,7 @@ public static partial class Simplifier
             terms[kept] = (total * keptSign, terms[kept].Term);
             removed.UnionWith(members.Where(m => m.Index != kept).Select(m => m.Index));
         }
-        for (int i = terms.Count - 1; i >= 0; i--)
-            if (removed.Contains(i))
-                terms.RemoveAt(i);
+        RemoveTerms(terms, removed);
     }
 
     private static int SignFreeHash(Expr e) => e switch
@@ -57,40 +45,17 @@ public static partial class Simplifier
     private static int SumHash(Expr sum)
     {
         int hash = 0;
-        var pending = new Stack<Expr>();
-        pending.Push(sum);
-        while (pending.TryPop(out Expr? e))
-        {
-            switch (e)
-            {
-                case Add(var l, var r):
-                    pending.Push(l);
-                    pending.Push(r);
-                    break;
-                case Subtract(var l, var r):
-                    pending.Push(l);
-                    pending.Push(r);
-                    break;
-                default:
-                    var (coefficient, term) = ExtractCoefficient(e);
-                    hash = unchecked(hash + (term is Constant c
-                        ? (coefficient * c.Value).Abs().GetHashCode()
-                        : HashCode.Combine(term, coefficient.Abs())));
-                    break;
-            }
-        }
-        return hash;
+        for (; sum is Add or Subtract; sum = sum.Children[0])
+            hash = unchecked(hash + SumHash(sum.Children[1]));
+
+        var (coefficient, term) = ExtractCoefficient(sum);
+        return unchecked(hash + (term is Constant c
+            ? (coefficient * c.Value).Abs().GetHashCode()
+            : HashCode.Combine(term, coefficient.Abs())));
     }
 
-    private static bool HasSumFactor(Expr term) => term switch
-    {
-        Add or Subtract => true,
-        Multiply(var l, var r) => HasSumFactor(l) || HasSumFactor(r),
-        Divide(var n, var d) => HasSumFactor(n) || HasSumFactor(d),
-        Negate(var a) => HasSumFactor(a),
-        Power(Add or Subtract, Constant { Value.IsInteger: true }) => true,
-        _ => false,
-    };
+    private static bool HasSumFactor(Expr term) =>
+        AnyFactor(term, static f => f is Add or Subtract or Power(Add or Subtract, Constant { Value.IsInteger: true }));
 
     // The term with every sum in it written so that S and -S give the same sum, and the sign
     // that took: (b - a) * x -> ((a - b) * x, -1) or ((b - a) * x, 1), the same for both.
@@ -102,9 +67,9 @@ public static partial class Simplifier
             switch (e)
             {
                 case Multiply(var l, var r):
-                    return new Multiply(Visit(l), Visit(r));
+                    return Visit(l) * Visit(r);
                 case Divide(var n, var d):
-                    return new Divide(Visit(n), Visit(d));
+                    return Visit(n) / Visit(d);
                 case Negate(var a):
                     sign = -sign;
                     return Visit(a);
@@ -117,7 +82,7 @@ public static partial class Simplifier
                     var (powered, flippedBase) = PositiveSum(b);
                     if (flippedBase && !k.Value.Numerator.IsEven)
                         sign = -sign;
-                    return new Power(powered, k);
+                    return powered.Pow(k);
                 default:
                     return e;
             }
@@ -167,40 +132,24 @@ public static partial class Simplifier
         if (parts is null)
             return;
 
-        var first = new Dictionary<(Expr, System.Numerics.BigInteger), int>();
-        bool merges = false;
         for (int i = 0; i < terms.Count; i++)
-        {
             if (parts[i].Part is null)
                 parts[i] = (terms[i].Term, terms[i].Coefficient, 1);
-            merges |= !first.TryAdd((parts[i].Part, parts[i].Radicand), i);
-        }
-        if (!merges)
-            return;
-
-        var groups = new Dictionary<(Expr, System.Numerics.BigInteger), List<int>>();
-        for (int i = 0; i < terms.Count; i++)
-        {
-            var key = (parts[i].Part, parts[i].Radicand);
-            if (!groups.TryGetValue(key, out List<int>? members))
-                groups[key] = members = [];
-            members.Add(i);
-        }
 
         var removed = new HashSet<int>();
-        foreach (List<int> members in groups.Values.Where(members => members.Count > 1))
+        foreach (var group in Enumerable.Range(0, terms.Count).GroupBy(i => (parts[i].Part, parts[i].Radicand)))
         {
-            var (rest, _, d) = parts[members[0]];
+            int[] members = [.. group];
+            if (members.Length == 1)
+                continue;
+
+            var (rest, d) = group.Key;
             Rational total = members.Aggregate(Rational.Zero, (sum, i) => sum + parts[i].Coefficient);
-            Expr term = d.IsOne ? rest : rest is Constant { Value.IsOne: true }
-                ? new Sqrt(new Constant(new Rational(d)))
-                : new Multiply(new Sqrt(new Constant(new Rational(d))), rest);
-            terms[members[0]] = (total, term);
-            removed.UnionWith(members.Skip(1));
+            Expr root = new Sqrt(new Rational(d));
+            terms[members[0]] = (total, d.IsOne ? rest : IsOne(rest) ? root : root * rest);
+            removed.UnionWith(members[1..]);
         }
-        for (int i = terms.Count - 1; i >= 0; i--)
-            if (removed.Contains(i))
-                terms.RemoveAt(i);
+        RemoveTerms(terms, removed);
     }
 
     // A product or quotient as c sqrt(d) times the rest; null when it holds no number.
@@ -213,55 +162,21 @@ public static partial class Simplifier
         var bottom = new List<Expr>();
         var numbers = new List<Expr>();
         var divisors = new List<Expr>();
-        bool negative = false;
-
-        void Split(Expr e, bool below)
+        // y/(1/x) is y x only where x != 0.
+        bool negative = SplitFactors(term, below: false, nested: mode == SimplifyMode.Generic, (factor, below) =>
         {
-            switch (e)
-            {
-                case Multiply(var l, var r):
-                    Split(l, below);
-                    Split(r, below);
-                    break;
-                // y/(1/x) is y x only where x != 0.
-                case Divide(var n, var d) when !below || mode == SimplifyMode.Generic:
-                    Split(n, below);
-                    Split(d, !below);
-                    break;
-                case Negate(var a):
-                    negative = !negative;
-                    Split(a, below);
-                    break;
-                case Constant or Sqrt(Constant { Value.Sign: > 0 }):
-                    (below ? divisors : numbers).Add(e);
-                    break;
-                default:
-                    (below ? bottom : top).Add(e);
-                    break;
-            }
-        }
+            bool isNumber = factor is Constant or Sqrt(Constant { Value.Sign: > 0 });
+            (isNumber ? below ? divisors : numbers : below ? bottom : top).Add(factor);
+        });
 
-        Split(term, false);
-        if (numbers.Count == 0 && divisors.Count == 0)
+        if (numbers.Count == 0 && divisors.Count == 0 ||
+            !ExactValues.TryGetSurd(Quotient(numbers, divisors), out Rational c, out var radicand))
             return null;
 
-        static Expr Product(List<Expr> factors) =>
-            factors.Count == 0 ? new Constant(1) : factors.Aggregate((product, factor) => new Multiply(product, factor));
-
-        if (!ExactValues.TryGetSurd(new Divide(Product(numbers), Product(divisors)), out Rational c, out var radicand))
-            return null;
-
-        Expr rest = bottom.Count == 0 ? Product(top) : new Divide(Product(top), Product(bottom));
-        return (rest.Canonicalize(), negative ? -c : c, radicand);
+        return (Quotient(top, bottom).Canonicalize(), negative ? -c : c, radicand);
     }
 
     // Whether NumericFactor finds a number among the factors, checked before it builds lists.
-    private static bool HasNumberFactor(Expr e) => e switch
-    {
-        Multiply(var l, var r) => HasNumberFactor(l) || HasNumberFactor(r),
-        Divide(var n, var d) => HasNumberFactor(n) || HasNumberFactor(d),
-        Negate(var a) => HasNumberFactor(a),
-        Constant or Sqrt(Constant { Value.Sign: > 0 }) => true,
-        _ => false,
-    };
+    private static bool HasNumberFactor(Expr e) =>
+        AnyFactor(e, static f => f is Constant or Sqrt(Constant { Value.Sign: > 0 }));
 }
