@@ -78,6 +78,20 @@ public static partial class Simplifier
     private static bool IsOddInteger(Rational value) =>
         value.IsInteger && !value.Numerator.IsEven;
 
+    // Exact only if b is a perfect q-th power for e = p/q, 8^(2/3) = 4, or b^((p-1)/2) sqrt(b) for
+    // e = p/2, 2^(3/2) = 2sqrt(2). NOT approximated via Math.Pow - an inexact root stays symbolic
+    // rather than silently becoming a "precise-looking" but wrong Rational. So does 0^(-1), a
+    // division by zero, and so do negative bases: Power is the principal value, unlike the
+    // real-valued NthRoot.
+    private static Expr? PowerOfNumber(Rational b, Rational e)
+    {
+        if (b.IsZero && e.Sign < 0 || System.Numerics.BigInteger.Abs(e.Numerator) > MaxExactRootPower)
+            return null;
+        if (TryExactRoot(b, e.Denominator, out Rational root))
+            return root.Pow((int)e.Numerator);
+        return b.Sign > 0 && e.Denominator == 2 ? b.Pow((int)((e.Numerator - 1) / 2)) * new Sqrt(b) : null;
+    }
+
     private static Expr ImaginaryUnitPower(System.Numerics.BigInteger n) =>
         (int)((n % 4 + 4) % 4) switch
         {

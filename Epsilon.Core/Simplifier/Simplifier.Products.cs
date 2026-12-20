@@ -2,23 +2,43 @@ namespace Epsilon.Core;
 
 public static partial class Simplifier
 {
+    private static Expr? SimplifyProduct(Multiply product, Context context)
+    {
+        if (CombineProductFactors(product, context) is { } combined)
+            return combined;
+
+        var (l, r) = product;
+        if ((IsZero(l) ? r : IsZero(r) ? l : null) is { } other && DefinedForDomain(other, context))
+            return 0;
+
+        return (l, r) switch
+        {
+            // In Strict mode sqrt(x) sqrt(x) = x would gain x < 0, so the equal factors are squared instead.
+            (not Constant, _) when l.Equals(r) => l.Pow(2),
+            (Divide(var a, var b), Divide(var c, var d)) => a * c / (b * d),
+            (Divide(var a, var b), _) => a * r / b,
+            (_, Divide(var a, var b)) => l * a / b,
+            // Only where both are defined: sin(x) != 0 and cos(x) != 0.
+            (Cot(var x), Tan(var y)) when x.Equals(y) && NonZeroForDomain(new Sin(x), context) && NonZeroForDomain(new Cos(x), context) => 1,
+            // (sqrt(2) - 1)(sqrt(2) + 1) = 1, where that is shorter.
+            _ => ExactValues.Of(product) ?? (l is Add or Subtract || r is Add or Subtract ? ShorterSurd(product) : null),
+        };
+    }
+
     // The product counterpart of SimplifySum: works on a whole Multiply chain instead
     // of one binary node, so repeated factors merge even when they aren't adjacent in the
     // tree - x*y*x*y -> x^2*y^2 and 2*x*3*x -> 6*x^2 (the binary rules only caught the
     // first pair). Constants are multiplied together; equal bases get their exponents
     // added, subject to the same domain rules as the binary rules (CanMergeExponents).
-    // A negated product is one too: -(-2y^2) = 2y^2, -(2x) = -2x.
-    private static Expr CombineProductFactors(Expr expr, Context context)
+    // A negated product is one too: -(-2y^2) = 2y^2, -(2x) = -2x. Null if nothing changes.
+    private static Expr? CombineProductFactors(Expr expr, Context context)
     {
-        if (expr is not (Multiply or Negate(Multiply)))
-            return expr;
-
         // The most common product, two factors that stay as they are (5x^5, x sin(x)), without the
         // lists below: Simplify runs this for every product, every step.
         if (expr is Multiply(var l, var r) && IsSettledFactor(r) &&
             (l is Constant { Value: var k } ? !k.IsZero && !k.IsOne && k != Rational.MinusOne
                                             : IsSettledFactor(l) && !AsPower(l).Base.Equals(AsPower(r).Base)))
-            return expr;
+            return null;
 
         var factors = new List<Expr>();
         Rational coefficient = Rational.One;
@@ -47,23 +67,23 @@ public static partial class Simplifier
                 groups.Add((baseExpr, exponent));
         }
 
-        // 0 * anything is left to the dedicated rule in ApplyRules.
+        // 0 * anything is left to the dedicated rule in SimplifyProduct.
         if (coefficient.IsZero)
-            return expr;
+            return null;
 
         // A lone -1 is written as a negation (-(x^2*y)) rather than -1 * x^2 * y.
         bool negate = coefficient == Rational.MinusOne;
-        Expr? result = coefficient.IsOne || negate ? null : new Constant(coefficient);
+        Expr? result = coefficient.IsOne || negate ? null : coefficient;
         foreach (var (baseExpr, exponent) in groups)
         {
-            Expr term = exponent is Constant e && (e.Value.IsOne || e.Value == Half)
-                ? e.Value.IsOne ? baseExpr : new Sqrt(baseExpr)
-                : new Power(baseExpr, exponent);
-            result = result is null ? term : new Multiply(result, term);
+            Expr term = IsOne(exponent) ? baseExpr : exponent is Constant e && e.Value == Half ? new Sqrt(baseExpr) : baseExpr.Pow(exponent);
+            result = result is null ? term : result * term;
         }
 
-        result ??= new Constant(negate ? Rational.One : coefficient);
-        return negate ? new Negate(result) : result;
+        result ??= negate ? 1 : coefficient;
+        if (negate)
+            result = -result;
+        return result.Equals(expr) ? null : result;
     }
 
     // A factor that the product leaves as it is: not a number, product, negation or sum of negative

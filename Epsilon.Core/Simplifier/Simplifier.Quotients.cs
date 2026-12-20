@@ -2,6 +2,53 @@ namespace Epsilon.Core;
 
 public static partial class Simplifier
 {
+    private static Expr? SimplifyQuotient(Divide quotient, Context context)
+    {
+        var (n, d) = quotient;
+        if (IsOne(d))
+            return n;
+        if (n is Constant a && d is Constant { Value.IsZero: false } b)
+            return a.Value / b.Value;
+
+        if ((WithoutCommonFactors(n, d, context) ?? WithoutPolynomialFactors(quotient, n, d, context) ?? WithoutFractionsBelow(n, d, context))
+            is { } cancelled)
+            return cancelled;
+
+        // 0 / d = 0 - enlarges the domain by the zeros of d, so Strict mode needs d provably
+        // nonzero. Never applies to a literal 0/0, in either mode.
+        if (IsZero(n) && NonZeroForDomain(d, context) && DefinedForDomain(d, context))
+            return 0;
+
+        if (InLowestTerms(n, d, context) is { } reduced)
+            return reduced;
+
+        // 1/i = i^-1 = -i: an i in the denominator moves up with a minus sign, a/(b*i) = -a*i/b.
+        if (WithoutImaginaryUnit(d) is { } rest)
+            return IsOne(rest) ? -(n * Expr.I) : -(n * Expr.I) / rest;
+
+        return (n, d) switch
+        {
+            (Divide(var p, var q), _) => p / (q * d),
+            // n / (p/q) = n*q / p; the left side is undefined where q = 0, the right side isn't.
+            (_, Divide(var p, var q)) when NonZeroForDomain(q, context) => n * q / p,
+            _ => QuotientOfPowers(n, d, context) ?? SineOverCosine(n, d) ?? ExactValues.Of(quotient) ?? QuotientOfSurds(n, d),
+        };
+    }
+
+    // sin(x)/cos(x) = tan(x), cos(x)/sin(x) = cot(x), and the same for the squares.
+    private static Expr? SineOverCosine(Expr n, Expr d) => (n, d) switch
+    {
+        (Sin(var x), Cos(var y)) when x.Equals(y) => new Tan(x),
+        (Cos(var x), Sin(var y)) when x.Equals(y) => new Cot(x),
+        (Power(var a, Constant { Value: var k }), Power(var b, Constant { Value: var m })) when k == 2 && m == 2 =>
+            SineOverCosine(a, b)?.Pow(2),
+        _ => null,
+    };
+
+    // 1/(sqrt(3) + 2) = 2 - sqrt(3): a number over a + b sqrt(d) times the conjugate.
+    private static Expr? QuotientOfSurds(Expr n, Expr d) =>
+        QuadraticSurd.Of(n) is { } top && QuadraticSurd.Of(d) is { B.IsZero: false } bottom ? (top / bottom)?.ToExpr() : null;
+
     // With roots taken as powers sqrt(x) sqrt(x) counts as x; where that would lose x >= 0, they
     // stay factors of their own.
     private static Expr? WithoutCommonFactors(Expr numerator, Expr denominator, Context context) =>

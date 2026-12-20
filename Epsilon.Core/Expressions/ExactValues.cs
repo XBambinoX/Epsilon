@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
 namespace Epsilon.Core;
@@ -33,13 +32,7 @@ internal static class ExactValues
         (new(1, 3), new(1, 3)),
     ];
 
-    public static bool TryEvaluate(Expr expr, [NotNullWhen(true)] out Expr? value)
-    {
-        value = Evaluate(expr);
-        return value is not null;
-    }
-
-    private static Expr? Evaluate(Expr expr) => expr switch
+    public static Expr? Of(Expr expr) => expr switch
     {
         Sin(var a) when TryGetPiMultiple(a, out Rational q) => ToExpr(SinOfPiMultiple(q)),
         Cos(var a) when TryGetPiMultiple(a, out Rational q) => ToExpr(SinOfPiMultiple(q + Half)),

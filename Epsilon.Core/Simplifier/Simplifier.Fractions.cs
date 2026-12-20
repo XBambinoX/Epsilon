@@ -158,7 +158,9 @@ public static partial class Simplifier
         return (expanded, PowerProduct(Rational.One, common), Weight(common), cancelled);
     }
 
-    // n / (S * rest) with S a sum with fractions in it, S = N/L: n L / (N * rest), and so for S^k.
+    // 1/(1 + 1/x) = x/(x + 1), 1/((y^2/z^2 + 1) z) = z/(y^2 + z^2): n / (S * rest) with S a sum with
+    // fractions in it, S = N/L, is n L / (N * rest), and so for S^k. The quotient wasn't defined where
+    // L = 0, so Strict mode needs L provably nonzero.
     private static Expr? WithoutFractionsBelow(Expr n, Expr d, Context context)
     {
         if (SumWithFractions(d) is not { } sum)

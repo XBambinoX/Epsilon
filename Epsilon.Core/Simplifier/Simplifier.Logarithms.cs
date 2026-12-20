@@ -72,7 +72,8 @@ public static partial class Simplifier
         u is Constant c ? c.Value * k : k * u;
 
     // ln(a) with the powers of e of a product or quotient taken out: ln(exp(x) * y / e) =
-    // x - 1 + ln(y), ln(exp(x) / y) = x - ln(y).
+    // x - 1 + ln(y), ln(exp(x) / y) = x - ln(y). exp(u) > 0 for real u, so both sides are defined
+    // at the same points.
     private static Expr? ExponentialsOutside(Expr a)
     {
         Expr? sum = null;
@@ -101,9 +102,10 @@ public static partial class Simplifier
     private const int MaxLogarithmPower = 64;
     private const int MaxMergedLogarithmPower = 16;
 
+    // ln(1/2) = -ln(2), ln(9) = 2ln(3), ln(4/9) = 2ln(2/3); ln(2/3) and ln(6) stay.
     private static Expr? LogarithmOfRational(Rational q)
     {
-        if (q.IsOne)
+        if (q.Sign <= 0 || q.IsOne)
             return null;
         if (q.Numerator.IsOne)
             return -new Ln(new Rational(q.Denominator));
