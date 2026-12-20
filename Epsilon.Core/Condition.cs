@@ -110,10 +110,16 @@ public sealed record Condition
         return text;
     }
 
-    private bool Continues(Condition previous) =>
-        Left.Equals(previous.Right) &&
-        (Comparison is Comparison.Less or Comparison.LessOrEqual && previous.Comparison is Comparison.Less or Comparison.LessOrEqual ||
-         Comparison is Comparison.Greater or Comparison.GreaterOrEqual && previous.Comparison is Comparison.Greater or Comparison.GreaterOrEqual);
+    internal bool Continues(Condition previous) =>
+        Comparison != Comparison.NotEqual && Way(Comparison) == Way(previous.Comparison) && Left.Equals(previous.Right);
+
+    private static int Way(Comparison comparison) => comparison switch
+    {
+        Comparison.Less or Comparison.LessOrEqual => -1,
+        Comparison.Greater or Comparison.GreaterOrEqual => 1,
+        Comparison.Equal => 0,
+        _ => 2,
+    };
 
     private static string Symbol(Comparison comparison) => comparison switch
     {

@@ -1805,6 +1805,9 @@ public class PrintRoundTripTests
         new Multiply(new Exp(X), X),
         new NthRoot(X, C(3)),
         new Min(X, new Negate(Y)),
+        new Piecewise([(new Negate(X), X < 0), (Y, X <= 1)], new Min(X, Y)),
+        new Multiply(C(2), new Piecewise([(X, X > Y)])),
+        new Power(new Piecewise([new PiecewiseBranch(X, 0 <= X, X <= 1, Y > X)], Y), C(2)),
     };
 
     [Theory]
@@ -3427,10 +3430,17 @@ public class NestingLimitTests
         Chain("/", 500),
     };
 
+    public static TheoryData<string> PiecewiseAtTheLimit => new()
+    {
+        Repeat("piecewise(1, x < 0, ", 256) + "x" + Repeat(")", 256),
+        Repeat("piecewise(1, ", 256) + "x" + Repeat(" < 0, x)", 256),
+    };
+
     public static TheoryData<string> InputsOverTheLimit => new()
     {
         Repeat("(", 257) + "x" + Repeat(")", 257),
         Repeat("sin(", 257) + "x" + Repeat(")", 257),
+        Repeat("piecewise(1, x < 0, ", 257) + "x" + Repeat(")", 257),
         Repeat("-", 257) + "x",
         Chain("^", 258),
         Chain("-", 501),
@@ -3441,6 +3451,7 @@ public class NestingLimitTests
 
     [Theory]
     [MemberData(nameof(InputsAtTheLimit))]
+    [MemberData(nameof(PiecewiseAtTheLimit))]
     public void Input_at_the_limit_is_parsed_evaluated_and_printed_on_a_small_stack(string input)
     {
         RunOnSmallStack(() =>
@@ -3464,6 +3475,10 @@ public class NestingLimitTests
             Assert.Contains("too deep", ex.Message);
         });
     }
+
+    [Fact]
+    public void A_long_chain_in_place_of_a_condition_is_an_error_not_an_overflow() =>
+        RunOnSmallStack(() => Assert.Throws<FormatException>(() => ExprParser.Parse($"piecewise(1, {Chain("-", 100_000)}, 2)")));
 }
 
 public class ComplexNumberFormattingTests

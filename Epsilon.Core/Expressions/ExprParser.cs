@@ -8,7 +8,7 @@ public static class ExprParser
         "nthroot", "sqrt", "asinh", "acosh", "atanh", "asin", "acos", "atan",
         "sinh", "cosh", "tanh", "coth", "sech", "csch",
         "sin", "cos", "tan", "cot", "sec", "csc", "exp", "ln", "pi", "π", "e", "i",
-        "sign", "floor", "ceiling", "round", "min", "max", "log", "abs"
+        "sign", "floor", "ceiling", "round", "min", "max", "log", "abs", "piecewise"
     }.OrderByDescending(s => s.Length).ToArray();
 
     private static readonly HashSet<string> FunctionNames = new(new[]
@@ -16,10 +16,17 @@ public static class ExprParser
         "nthroot", "sqrt", "asinh", "acosh", "atanh", "asin", "acos", "atan",
         "sinh", "cosh", "tanh", "coth", "sech", "csch",
         "sin", "cos", "tan", "cot", "sec", "csc", "exp", "ln",
-        "sign", "floor", "ceiling", "round", "min", "max", "log", "abs"
+        "sign", "floor", "ceiling", "round", "min", "max", "log", "abs", "piecewise"
     });
 
     private static readonly HashSet<string> TwoArgumentFunctions = ["min", "max", "log", "nthroot"];
+
+    // The longer ones first, so that "<=" isn't read as "<".
+    private static readonly (string Text, Comparison Comparison)[] Comparisons =
+    [
+        ("<=", Comparison.LessOrEqual), (">=", Comparison.GreaterOrEqual), ("!=", Comparison.NotEqual),
+        ("<", Comparison.Less), (">", Comparison.Greater), ("=", Comparison.Equal),
+    ];
 
     // Parsing, Canonicalize, Evaluate, Print and ToLatex are recursive, and a
     // StackOverflowException kills the process. Both limits are far beyond hand-written math,
@@ -41,6 +48,12 @@ public static class ExprParser
     /// sec, csc, their inverses asin, acos, atan, hyperbolic sinh ... csch and asinh, acosh, atanh,
     /// exp, ln, sqrt, abs, sign, floor, ceiling, round, and the two-argument min(a, b), max(a, b),
     /// log(x, base) and nthroot(x, n).
+    /// </para>
+    /// <para>
+    /// <c>piecewise(x^2, x &lt; 0, x)</c> gives a <see cref="Piecewise"/>: each value before its
+    /// condition, and at the end, if there is one, the value where none holds. Conditions compare
+    /// with <c>&lt; &lt;= &gt; &gt;= = !=</c>, also in a chain (<c>0 &lt;= x &lt; 1</c>), and
+    /// <c>&amp;</c> joins those that must all hold.
     /// </para>
     /// <para>
     /// Without <paramref name="variableNames"/>, every other single letter is a variable and
@@ -134,10 +147,20 @@ public static class ExprParser
 
             // '|' is included alongside the other single-char operator/grouping
             // tokens so it can act as the open/close delimiter for |x| (abs sugar).
-            if ("+-*/^(),|".Contains(c))
+            if ("+-*/^(),|&".Contains(c))
             {
                 tokens.Add(c.ToString());
                 i++;
+                continue;
+            }
+
+            if (string.CompareOrdinal(input, i, "==", 0, 2) == 0)
+                throw new FormatException($"Unexpected '==' at position {i}: equality is written '='.");
+
+            if (Array.Find(Comparisons, op => string.CompareOrdinal(input, i, op.Text, 0, op.Text.Length) == 0).Text is { } comparison)
+            {
+                tokens.Add(comparison);
+                i += comparison.Length;
                 continue;
             }
 
@@ -240,7 +263,21 @@ public static class ExprParser
 
         public void ExpectEnd()
         {
-            if (Current is not null) throw new FormatException($"Unexpected token '{Current}'.");
+            if (Current is not null) throw Unexpected($"Unexpected token '{Current}'.");
+        }
+
+        // Instead of the message, where the token is one that only a condition has.
+        private FormatException Unexpected(string message) =>
+            new(Current == "&" || ComparisonOf(Current) is not null
+                ? $"Unexpected '{Current}': comparisons are only the conditions of piecewise(value, condition, ..., otherwise)."
+                : message);
+
+        private static Comparison? ComparisonOf(string? token)
+        {
+            foreach (var (text, comparison) in Comparisons)
+                if (text == token)
+                    return comparison;
+            return null;
         }
 
         // expression := term (('+' | '-') term)*
@@ -371,7 +408,7 @@ public static class ExprParser
             {
                 Consume();
                 Expr inner = ParseExpression();
-                if (Current != ")") throw new FormatException("Expected closing ')'.");
+                if (Current != ")") throw Unexpected("Expected closing ')'.");
                 Consume();
                 return inner;
             }
@@ -392,7 +429,7 @@ public static class ExprParser
                 {
                     _inBar = wasInBar;
                 }
-                if (Current != "|") throw new FormatException("Expected closing '|' for absolute value.");
+                if (Current != "|") throw Unexpected("Expected closing '|' for absolute value.");
                 Consume();
                 return new Abs(inner);
             }
@@ -434,6 +471,9 @@ public static class ExprParser
 
                 Consume();
 
+                if (token == "piecewise")
+                    return ParsePiecewise();
+
                 Expr first = ParseExpression();
                 Expr? second = null;
 
@@ -447,7 +487,7 @@ public static class ExprParser
                 }
 
                 if (Current != ")")
-                    throw new FormatException($"Expected closing ')' after arguments of '{token}'.");
+                    throw Unexpected($"Expected closing ')' after arguments of '{token}'.");
                 Consume();
 
                 // Otherwise sin(x, 2) would silently become sin(x).
@@ -509,7 +549,69 @@ public static class ExprParser
                 return new Variable(token);
             }
 
-            throw new FormatException($"Unexpected token '{token}'.");
+            throw Unexpected($"Unexpected token '{token}'.");
+        }
+
+        // piecewise := 'piecewise' '(' expression ',' conditions (',' expression ',' conditions)*
+        //              (',' expression)? ')'
+        private Piecewise ParsePiecewise()
+        {
+            var branches = new List<PiecewiseBranch>();
+            Expr? otherwise = null;
+
+            while (true)
+            {
+                Expr value = ParseExpression();
+                if (ComparisonOf(Current) is not null)
+                    throw new FormatException(
+                        "piecewise takes each value before its condition: piecewise(value, condition, ..., otherwise).");
+                if (Current == ")" && branches.Count > 0)
+                {
+                    otherwise = value;
+                    break;
+                }
+
+                if (Current != ",")
+                    throw Unexpected("Expected a condition after the value: piecewise(value, condition, ..., otherwise).");
+                Consume();
+                branches.Add(new PiecewiseBranch(value, ParseConditions(argument: 2 * branches.Count + 2)));
+
+                if (Current != ",")
+                    break;
+                Consume();
+            }
+
+            if (Current != ")")
+                throw new FormatException("Expected closing ')' after arguments of 'piecewise'.");
+            Consume();
+            return new Piecewise(branches, otherwise);
+        }
+
+        // conditions := chain ('&' chain)*,  chain := expression (comparison expression)+
+        private List<Condition> ParseConditions(int argument)
+        {
+            var conditions = new List<Condition>();
+
+            while (true)
+            {
+                Expr left = ParseExpression();
+                if (ComparisonOf(Current) is null)
+                    throw new FormatException($"Argument {argument} of piecewise must be a condition, such as x < 0.");
+
+                for (bool first = true; ComparisonOf(Current) is { } comparison; first = false)
+                {
+                    Consume();
+                    var condition = new Condition(left, comparison, ParseExpression());
+                    if (!first && !condition.Continues(conditions[^1]))
+                        throw new FormatException("A chain of comparisons goes one way, as 0 <= x < 1; join others with '&'.");
+                    conditions.Add(condition);
+                    left = condition.Right;
+                }
+
+                if (Current != "&")
+                    return conditions;
+                Consume();
+            }
         }
     }
 }

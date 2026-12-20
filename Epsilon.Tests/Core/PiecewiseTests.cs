@@ -1,4 +1,5 @@
 using Epsilon.Core;
+using Epsilon.LinearAlgebra;
 
 namespace Epsilon.Tests.Core;
 
@@ -254,5 +255,71 @@ public class PiecewiseTests
     {
         Assert.Equal(new Constant(0), Parabola.Differentiate("y"));
         Assert.Contains("planned for a future version", Assert.Throws<NotSupportedException>(() => Parabola.Differentiate("x")).Message);
+    }
+
+    private static Expr Parsed(string input) => ExprParser.Parse(input);
+
+    [Fact]
+    public void Parses_values_each_before_its_conditions()
+    {
+        Assert.Equal(Parabola, Parsed("piecewise(x^2, x < 0, x)"));
+        Assert.Equal(new Piecewise([(0, Is(X, Comparison.NotEqual, 0))]), Parsed("piecewise(0, x != 0)"));
+        Assert.Equal(new Piecewise([(1, X < 0), (2, X >= 5), (3, Is(X, Comparison.Equal, Y))], 4),
+            Parsed("piecewise(1, x<0, 2, x>=5, 3, x=y, 4)"));
+        Assert.Equal(2 * Parabola + 1, Parsed("2piecewise(x^2, x < 0, x) + 1"));
+        Assert.Equal(new Piecewise([(new Min(X, 1), Y > new Max(X, 2))], Parabola),
+            Parsed("piecewise(min(x, 1), y > max(x, 2), piecewise(x^2, x < 0, x))"));
+        Assert.Equal(new Piecewise([(new Abs(X), new Abs(X) < 1)], 1), Parsed("piecewise(|x|, |x| < 1, 1)"));
+    }
+
+    [Fact]
+    public void Parses_chains_and_several_conditions()
+    {
+        Assert.Equal(new Piecewise([new PiecewiseBranch(1, 0 <= X, X < 1)], 0), Parsed("piecewise(1, 0 <= x < 1, 0)"));
+        Assert.Equal(new Piecewise([new PiecewiseBranch(1, X >= 0, X <= 1, 3 > Y, Y > X, X > -(Expr)1)], 0),
+            Parsed("piecewise(1, x >= 0 & x <= 1 & 3 > y > x > -1, 0)"));
+        Assert.Equal(new Piecewise([new PiecewiseBranch(1, Is(X, Comparison.Equal, Y), Is(Y, Comparison.Equal, 0))]),
+            Parsed("piecewise(1, x = y = 0)"));
+    }
+
+    [Theory]
+    [InlineData("piecewise(x^2, x < 0, x)")]
+    [InlineData("piecewise(0, x != 0)")]
+    [InlineData("piecewise(1, 0 <= x < 1 & y != 0, 2, x = y = 3, sin(x))")]
+    [InlineData("2ln(x) * piecewise(x, x > y)^2")]
+    [InlineData("exp(piecewise(1, x >= y + 1, -x))")]
+    public void Print_is_parsed_back(string input)
+    {
+        Assert.Equal(input, Parsed(input).Print());
+        Assert.Equal(Parsed(input), Parsed(Parsed(input).Print()));
+    }
+
+    [Theory]
+    [InlineData("piecewise(x)", "Expected a condition after the value: piecewise(value, condition, ..., otherwise).")]
+    [InlineData("piecewise(x, y, z)", "Argument 2 of piecewise must be a condition, such as x < 0.")]
+    [InlineData("piecewise(x < 0, x)", "piecewise takes each value before its condition: piecewise(value, condition, ..., otherwise).")]
+    [InlineData("piecewise(x, x < 0, y, x)", "Argument 4 of piecewise must be a condition, such as x < 0.")]
+    [InlineData("piecewise(x, 0 < x > 1)", "A chain of comparisons goes one way, as 0 <= x < 1; join others with '&'.")]
+    [InlineData("piecewise(x, x != y != 1)", "A chain of comparisons goes one way, as 0 <= x < 1; join others with '&'.")]
+    [InlineData("piecewise(x, x < 0", "Expected closing ')' after arguments of 'piecewise'.")]
+    [InlineData("piecewise(x, x < )", "Unexpected token ')'.")]
+    [InlineData("piecewise(x, x < 0, )", "Unexpected token ')'.")]
+    [InlineData("piecewise()", "Unexpected token ')'.")]
+    [InlineData("piecewise + 1", "Expected '(' after function name 'piecewise'.")]
+    [InlineData("piecewise(x, x == 0)", "Unexpected '==' at position 15: equality is written '='.")]
+    [InlineData("piecewise(x, x ! 0)", "Unexpected character '!' at position 15.")]
+    [InlineData("x < 1", "Unexpected '<': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
+    [InlineData("(x >= 1)", "Unexpected '>=': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
+    [InlineData("sin(x = 1)", "Unexpected '=': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
+    [InlineData("|x != 1|", "Unexpected '!=': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
+    [InlineData("x & y", "Unexpected '&': comparisons are only the conditions of piecewise(value, condition, ..., otherwise).")]
+    public void Malformed_input_says_what_is_wrong(string input, string message) =>
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Parsed(input)).Message);
+
+    [Fact]
+    public void Entries_of_a_matrix_and_declared_names()
+    {
+        Assert.Equal(new Piecewise([(1, new Variable("theta") < 0)], 2), ExprParser.Parse("piecewise(1, theta < 0, 2)", "theta"));
+        Assert.Equal(Parabola, Matrix<Expr>.Parse("[[1, piecewise(x^2, x < 0, x)]]")[0, 1]);
     }
 }

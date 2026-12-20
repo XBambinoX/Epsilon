@@ -14,6 +14,7 @@ public class CompileTests
         "abs(x)", "floor(x)", "ceiling(x)", "round(x)", "sign(x)", "min(x, 1)", "max(x, 1)",
         "sin(x)", "cos(x)", "tan(x)", "cot(x)", "sec(x)", "csc(x)", "asin(x)", "acos(x)", "atan(x)",
         "sinh(x)", "cosh(x)", "tanh(x)", "coth(x)", "sech(x)", "csch(x)", "asinh(x)", "acosh(x)", "atanh(x)",
+        "piecewise(x^2, x < 0, x)", "piecewise(ln(x), 0 < x <= 3 & x != 1, 1/x, x = 1 & 2x >= x)",
         "sin(x)^2 + cos(x)^2 * e^(-x/10) - x / (1 + x^2) + sin(x) * round(sin(x))",
     ];
 
@@ -71,7 +72,7 @@ public class CompileTests
             Collect(ExprParser.Parse(input));
 
         var missing = typeof(Expr).Assembly.GetTypes()
-            .Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract && type != typeof(ImaginaryUnit) && type != typeof(Piecewise))
+            .Where(type => type.IsSubclassOf(typeof(Expr)) && !type.IsAbstract && type != typeof(ImaginaryUnit))
             .Where(type => !used.Contains(type))
             .Select(type => type.Name);
         Assert.Empty(missing);
