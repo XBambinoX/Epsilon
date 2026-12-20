@@ -10,7 +10,7 @@ public static partial class Simplifier
     // Before: what holds where the branch is tried; Inside: what holds where its value is taken.
     private sealed record OpenBranch(Expr Value, List<BranchCondition> Conditions, Context Before, Context Inside)
     {
-        public List<BranchCondition> Needed => Conditions.FindAll(condition => condition.Needed);
+        public List<BranchCondition> Needed { get; } = Conditions.FindAll(static condition => condition.Needed);
     }
 
     // A branch that can't be reached goes; one that always holds ends the list; a value is
@@ -409,6 +409,12 @@ public static partial class Simplifier
     // right side has no real value.
     internal static Condition? NormalForm(Expr difference, Comparison comparison)
     {
+        // A single term without the lists below: every sign that is asked for inside a branch comes here.
+        if (difference is not (Add or Subtract))
+            return ExtractCoefficient(difference) is var (k, only) && !k.IsZero && only.HasVariables()
+                ? new Condition(only, k.Sign < 0 ? comparison.Reversed() : comparison, 0)
+                : null;
+
         var terms = new List<(Rational Coefficient, Expr Term)>();
         var numbers = new List<(Rational Coefficient, Expr Term)>();
         Rational constant = Rational.Zero;

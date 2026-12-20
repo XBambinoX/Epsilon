@@ -27,6 +27,9 @@ public class WorkloadBenchmarks
     private readonly Expr _mixed = ExprParser.Parse("exp(-x*y^2)*sin(x + y)/(1 + x^2 + y^2)");
     private readonly Expr _dipole = ExprParser.Parse("x/(x^2 + y^2 + z^2)^(3/2)");
     private readonly Expr _powers = ExprParser.Parse("(x + y - 1)^8 - (x - y + 1)^8");
+    private readonly Expr _cases = ExprParser.Parse("piecewise(x^2, x < 0, sin(x), x < 1, floor(x)*x, x < 3 & x != 2, min(x, 5)^2)");
+    private readonly Expr _spline = ExprParser.Parse(
+        $"piecewise({string.Join(", ", Enumerable.Range(0, 40).Select(k => $"{k}*x^2 + {k + 1}*x, {k} <= x < {k + 1}"))}, 0)");
     private Expr _mixedSum = null!;
 
     // Built with operators: the parser takes at most 500 levels, and this sum is 1200 deep.
@@ -64,4 +67,10 @@ public class WorkloadBenchmarks
 
     [Benchmark]
     public Expr MixedSum() => _mixedSum.Simplify();
+
+    [Benchmark]
+    public Expr PiecewiseDerivative() => _cases.Differentiate("x");
+
+    [Benchmark]
+    public Expr Spline() => _spline.Simplify();
 }

@@ -154,6 +154,20 @@ public class PiecewiseSimplifyTests
         Assert.Equal("piecewise(0, x > 3, 0, x < 1)", Simplified("0*piecewise(ln(y), x > 3, sqrt(y), x < 1)"));
     }
 
+    [Theory]
+    [InlineData("piecewise(1, x > 1, 2)", "2")]
+    [InlineData("piecewise(1, x < 1, 2)", "1")]
+    [InlineData("piecewise(1, x = 0, 2)", "1")]
+    [InlineData("piecewise(1, x < 0, 2, x > 0, 3)", "3")]
+    [InlineData("piecewise(1, x != 0)", "piecewise(1, x != 0)")]
+    [InlineData("piecewise(y, y > x, x)", "piecewise(y, y > x, x)")]
+    public void A_variable_assumed_to_be_zero_decides_conditions(string input, string expected)
+    {
+        Assumptions zero = Assumptions.None.Assume("x", signing: Signing.Zero);
+        Assert.Equal(expected, Simplified(input, SimplifyMode.Generic, zero));
+        Assert.Equal(expected, Simplified(input, SimplifyMode.Strict, zero));
+    }
+
     [Fact]
     public void Assumptions_decide_conditions()
     {

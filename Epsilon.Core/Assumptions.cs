@@ -140,8 +140,14 @@ public sealed class Assumptions
     // What holds inside a branch of a Piecewise: for its condition x - y < 2, the range of x - y.
     private readonly ImmutableDictionary<Expr, KnownRange> _ranges;
 
-    private Assumptions(IReadOnlyDictionary<string, VariableAssumption> byVariable, ImmutableDictionary<Expr, KnownRange> ranges) =>
-        (_byVariable, _ranges) = (byVariable, ranges);
+    // The normal forms of "u < 0" for the u asked about so far. Only instances with ranges have them,
+    // and those never leave the call that made them.
+    private readonly Dictionary<Expr, Condition?>? _forms;
+
+    private Assumptions(
+        IReadOnlyDictionary<string, VariableAssumption> byVariable, ImmutableDictionary<Expr, KnownRange> ranges,
+        Dictionary<Expr, Condition?>? forms = null) =>
+        (_byVariable, _ranges, _forms) = (byVariable, ranges, forms);
 
     /// <summary>
     /// A copy of these assumptions that also assumes <paramref name="domain"/> and
@@ -171,7 +177,7 @@ public sealed class Assumptions
             [variable] = combined
         };
 
-        return new Assumptions(updated, _ranges);
+        return new Assumptions(updated, _ranges, _forms);
     }
 
     // Every integer is rational and every natural number is an integer, so the wider
@@ -245,8 +251,7 @@ public sealed class Assumptions
 
         Expr of = condition.Left;
         KnownRange range = (_ranges.GetValueOrDefault(of) ?? RangeBySign(of)).And(condition.Comparison, condition.Right);
-        var given = new Assumptions(_byVariable, _ranges.SetItem(of, range));
-        return of is Variable v && range.Signing is var sign and not Signing.Unknown ? given.Assume(v.Name, signing: sign) : given;
+        return new Assumptions(_byVariable, _ranges.SetItem(of, range), _forms ?? []);
     }
 
     internal bool? Decide(Condition condition) =>
@@ -270,19 +275,39 @@ public sealed class Assumptions
     }
 
     // Whether the conditions of the branches around say how expr compares with 0.
-    internal bool Prove(Expr expr, Comparison comparison) =>
-        !_ranges.IsEmpty && Simplifier.NormalForm(expr, comparison) is { } condition &&
-        _ranges.GetValueOrDefault(condition.Left)?.Decide(condition.Comparison, condition.Right) == true;
+    internal bool Prove(Expr expr, Comparison comparison)
+    {
+        if (_forms is null)
+            return false;
+
+        if (!_forms.TryGetValue(expr, out Condition? form))
+            _forms[expr] = form = Simplifier.NormalForm(expr, Comparison.Less);
+
+        return form is not null && _ranges.GetValueOrDefault(form.Left) is { } range &&
+            range.Decide(form.Comparison == Comparison.Less ? comparison : comparison.Reversed(), form.Right) == true;
+    }
 
     // 2 for x in a branch with x = 2.
     internal Expr? ValueOf(Variable variable) => _ranges.IsEmpty ? null : _ranges.GetValueOrDefault(variable)?.Value;
 
     private KnownRange RangeBySign(Expr expr) =>
-        expr is Variable v && Has(v.Name, NumberDomain.Natural) ? KnownRange.Natural :
+        expr is Variable v ? RangeBySign(Get(v.Name)) :
         expr.IsProvablyPositive(this) ? KnownRange.Positive :
         expr.IsProvablyNegative(this) ? KnownRange.Negative :
         expr.IsProvablyNonNegative(this) ? KnownRange.NonNegative :
         expr.IsProvablyNonPositive(this) ? KnownRange.NonPositive :
         expr.IsProvablyNonZero(this) ? KnownRange.NonZero :
         KnownRange.All;
+
+    private static KnownRange RangeBySign(VariableAssumption known) => known.Signing switch
+    {
+        _ when (known.Domain & NumberDomain.Natural) != 0 => KnownRange.Natural,
+        Signing.Positive => KnownRange.Positive,
+        Signing.Negative => KnownRange.Negative,
+        Signing.Zero => KnownRange.OnlyZero,
+        Signing.NonNegative => KnownRange.NonNegative,
+        Signing.NonPositive => KnownRange.NonPositive,
+        Signing.NonZero => KnownRange.NonZero,
+        _ => KnownRange.All,
+    };
 }

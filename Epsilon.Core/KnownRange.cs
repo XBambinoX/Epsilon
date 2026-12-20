@@ -13,6 +13,7 @@ internal sealed record KnownRange(KnownRange.Bound? Lower, KnownRange.Bound? Upp
     public static readonly KnownRange Negative = All with { Upper = new(Zero, Open: true) };
     public static readonly KnownRange NonNegative = All with { Lower = new(Zero, Open: false) };
     public static readonly KnownRange NonPositive = All with { Upper = new(Zero, Open: false) };
+    public static readonly KnownRange OnlyZero = new(new(Zero, Open: false), new(Zero, Open: false), []);
     public static readonly KnownRange NonZero = All with { Excluded = [Zero] };
     public static readonly KnownRange Natural = All with { Lower = new(new Constant(1), Open: false) };
 
@@ -54,16 +55,6 @@ internal sealed record KnownRange(KnownRange.Bound? Lower, KnownRange.Bound? Upp
     public Expr? Value => Lower is { Open: false } lower && Upper is { Open: false } upper && Compare(lower.Value, upper.Value) == 0
         ? lower.Value
         : null;
-
-    // What the range says about the sign of u.
-    public Signing Signing =>
-        Decide(Comparison.Greater, Zero) == true ? Signing.Positive :
-        Decide(Comparison.Less, Zero) == true ? Signing.Negative :
-        Decide(Comparison.Equal, Zero) == true ? Signing.Zero :
-        Decide(Comparison.GreaterOrEqual, Zero) == true ? Signing.NonNegative :
-        Decide(Comparison.LessOrEqual, Zero) == true ? Signing.NonPositive :
-        Decide(Comparison.NotEqual, Zero) == true ? Signing.NonZero :
-        Signing.Unknown;
 
     private bool IsBelow(Expr value, bool orEqual) =>
         Upper is { } upper && Compare(upper.Value, value) is { } sign && (sign < 0 || sign == 0 && (orEqual || upper.Open));
