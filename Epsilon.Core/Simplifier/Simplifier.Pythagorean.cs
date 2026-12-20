@@ -9,6 +9,9 @@ public static partial class Simplifier
     private static void ApplyPythagoreanIdentities(
         List<(Rational Coefficient, Expr Term)> terms, Dictionary<Expr, int> termIndex, ref Rational constant, Context context)
     {
+        if (!terms.Exists(static t => AnyFactor(t.Term, IsPythagoreanSquare)))
+            return;
+
         var squares = new Dictionary<(Expr F, Expr Square), int>();
         void Register(int i)
         {
@@ -17,8 +20,6 @@ public static partial class Simplifier
         }
         for (int i = 0; i < terms.Count; i++)
             Register(i);
-        if (squares.Count == 0)
-            return;
 
         // c F, which is the constant for F = 1.
         Rational partCoefficient(Expr f, Rational c) =>
@@ -132,7 +133,7 @@ public static partial class Simplifier
     // (R^2, cos(t)^2), and a bare square has F = 1.
     private static IEnumerable<(Expr F, Expr Square)> PythagoreanSquares(Expr term)
     {
-        if (TryGetPythagoreanIdentity(term, out _, out _, out _, out _))
+        if (IsPythagoreanSquare(term))
         {
             yield return (1, term);
             yield break;
@@ -145,15 +146,18 @@ public static partial class Simplifier
         FlattenProduct(term, factors, ref ignored);
         for (int i = 0; i < factors.Count; i++)
         {
-            if (!TryGetPythagoreanIdentity(factors[i], out _, out _, out _, out _))
+            if (!IsPythagoreanSquare(factors[i]))
                 continue;
             yield return (Product([.. factors.Where((_, k) => k != i)]).Canonicalize(), factors[i]);
         }
     }
 
-    private static bool HasPythagoreanFunction(Expr e) =>
-        e is Sin or Cos or Tan or Cot or Sec or Csc or Sinh or Cosh or Tanh or Coth or Sech or Csch
-        || e.Children.Any(HasPythagoreanFunction);
+    private static bool IsPythagoreanSquare(Expr e) => e is Power(var f, Constant { Value: var k }) && k == 2 && IsPythagoreanFunction(f);
+
+    private static bool IsPythagoreanFunction(Expr e) =>
+        e is Sin or Cos or Tan or Cot or Sec or Csc or Sinh or Cosh or Tanh or Coth or Sech or Csch;
+
+    private static bool HasPythagoreanFunction(Expr e) => IsPythagoreanFunction(e) || e.Children.Any(HasPythagoreanFunction);
 
     private static Expr Square(Expr expr) => expr.Pow(2);
 

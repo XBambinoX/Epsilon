@@ -418,7 +418,7 @@ public static partial class Simplifier
         var terms = new List<(Rational Coefficient, Expr Term)>();
         var numbers = new List<(Rational Coefficient, Expr Term)>();
         Rational constant = Rational.Zero;
-        foreach (var (coefficient, term) in CollectTerms(difference, static term => term))
+        foreach (var (coefficient, term) in CollectTerms(difference))
         {
             if (term is Constant { Value: var value })
                 constant += coefficient * value;
@@ -477,7 +477,7 @@ public static partial class Simplifier
             return normal;
 
         ILookup<bool, (Rational Coefficient, Expr Term)> terms =
-            CollectTerms(normal.Left, static term => term).ToLookup(t => t.Coefficient.Sign > 0);
+            CollectTerms(normal.Left).ToLookup(t => t.Coefficient.Sign > 0);
         return new Condition(
             Simplified(BuildSum([.. terms[true]], Rational.Zero), context),
             normal.Comparison,

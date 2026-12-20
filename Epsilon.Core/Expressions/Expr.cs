@@ -273,6 +273,9 @@ public abstract class Expr : IEquatable<Expr>
     protected static readonly ImmutableArray<Expr> NoChildren = [];
     private static readonly IReadOnlySet<string> NoVariables = new HashSet<string>();
 
+    // Simplify asks for these all the time; one instance keeps its hash code.
+    private static readonly Constant[] SmallConstants = [new(-1), new(0), new(1), new(2)];
+
     // Shared WithChildren implementations for leaves and two-child nodes.
     /// <summary><see cref="WithChildren"/> for leaf nodes: returns this node, or throws if children are given.</summary>
     protected Expr WithNoChildren(IReadOnlyList<Expr> children) =>
@@ -409,7 +412,7 @@ public abstract class Expr : IEquatable<Expr>
     public static Expr I { get; } = new ImaginaryUnit();
 
     /// <summary>An exact integer constant, so numbers mix with expressions: <c>2 * x</c>.</summary>
-    public static implicit operator Expr(int value) => new Constant(value);
+    public static implicit operator Expr(int value) => value is >= -1 and <= 2 ? SmallConstants[value + 1] : new Constant(value);
     /// <summary>An exact integer constant.</summary>
     public static implicit operator Expr(long value) => new Constant(new Rational(value));
     /// <summary>An exact rational constant.</summary>

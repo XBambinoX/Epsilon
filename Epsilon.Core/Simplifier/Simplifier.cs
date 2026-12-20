@@ -38,7 +38,7 @@ public static partial class Simplifier
         public SimplifyMode Mode { get; } = mode;
         public bool IsGeneric => Mode == SimplifyMode.Generic;
 
-        public Dictionary<Expr, Expr> Results { get; } = [];
+        public Dictionary<Expr, Expr> Results => field ??= [];
         public HashSet<Expr> Uncombined => field ??= [];
         public HashSet<Expr> Undivided => field ??= [];
         public Dictionary<Condition, Context> Given => field ??= [];
@@ -46,6 +46,10 @@ public static partial class Simplifier
 
     private static Expr Simplified(Expr expr, Context context)
     {
+        // Numbers and variables, half of all nodes, stay out of the dictionary.
+        if (expr.Children.IsEmpty && (expr is not Variable x || context.Assumptions.ValueOf(x) is null))
+            return expr.Canonicalize();
+
         if (context.Results.TryGetValue(expr, out Expr? known))
             return known;
 

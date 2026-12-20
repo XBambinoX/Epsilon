@@ -58,10 +58,12 @@ public static partial class Simplifier
 
             // Merge into the first group with the same base that allows it; otherwise start
             // a new group (e.g. x and x^-1 stay apart in Strict mode unless x != 0 is known).
-            int index = groups.FindIndex(g =>
-                g.Base.Equals(baseExpr) && CanMergeExponents(baseExpr, g.Exponent, exponent, context));
+            int index = 0;
+            while (index < groups.Count &&
+                   !(groups[index].Base.Equals(baseExpr) && CanMergeExponents(baseExpr, groups[index].Exponent, exponent, context)))
+                index++;
 
-            if (index >= 0)
+            if (index < groups.Count)
                 groups[index] = (baseExpr, AddExponents(groups[index].Exponent, exponent));
             else
                 groups.Add((baseExpr, exponent));

@@ -14,7 +14,7 @@ public static partial class Simplifier
     // exp(c)/c - 1/c, 1/x + 1/y.
     private static void CombineFractions(List<(Rational Coefficient, Expr Term)> terms, ref Rational constant, Context context)
     {
-        if (t_combiningFractions || !terms.Any(t => HasDenominator(t.Term)))
+        if (t_combiningFractions || !terms.Exists(static t => HasDenominator(t.Term)))
             return;
 
         foreach (List<int> component in LinkedByDenominators(terms))
@@ -34,7 +34,7 @@ public static partial class Simplifier
 
             foreach (int i in component)
                 terms[i] = (Rational.Zero, terms[i].Term);
-            foreach (var (coefficient, term) in CollectTerms(after, term => term))
+            foreach (var (coefficient, term) in CollectTerms(after))
             {
                 if (term is Constant c)
                     constant += coefficient * c.Value;
@@ -150,7 +150,7 @@ public static partial class Simplifier
 
         Expr expanded = numerator!.Simplify(mode);
         bool cancelled = TermCount(expanded) < separate;
-        if (depth < MaxFractionDepth && CollectTerms(expanded, term => term) is { Count: > 1 } inner && inner.Any(t => HasDenominator(t.Term)))
+        if (depth < MaxFractionDepth && CollectTerms(expanded) is { Count: > 1 } inner && inner.Any(t => HasDenominator(t.Term)))
         {
             (expanded, _, bool innerCancelled) = OverCommonDenominator(inner, mode, depth + 1);
             cancelled |= innerCancelled;
@@ -166,7 +166,7 @@ public static partial class Simplifier
         if (SumWithFractions(d) is not { } sum)
             return null;
 
-        var (numerator, common, _, _) = CombiningFractions(() => CommonNumerator(CollectTerms(sum, static term => term), context.Mode));
+        var (numerator, common, _, _) = CombiningFractions(() => CommonNumerator(CollectTerms(sum), context.Mode));
         if (IsZero(numerator) || HasDenominator(numerator) || HasFractionTerm(numerator) || !NonZeroForDomain(common, context))
             return null;
 
@@ -217,14 +217,14 @@ public static partial class Simplifier
     private static bool HasFractionTerm(Expr sum) =>
         sum is Add or Subtract ? sum.Children.Any(HasFractionTerm) : HasDenominator(sum);
 
-    private static int TermCount(Expr e) => IsZero(e) ? 0 : CollectTerms(e, term => term).Count;
+    private static int TermCount(Expr e) => IsZero(e) ? 0 : CollectTerms(e).Count;
 
     private static Rational Weight(Dictionary<Expr, Rational> bases) =>
         bases.Where(b => b.Key.HasVariables()).Aggregate(Rational.Zero, (sum, b) => sum + b.Value);
 
     // The highest total power below in the terms of e: 0 once everything has cancelled.
     private static Rational DenominatorWeight(Expr e) =>
-        CollectTerms(e, term => term).Select(t => Weight(FractionParts.Of(t.Coefficient, t.Term).Bottom)).Max();
+        CollectTerms(e).Select(t => Weight(FractionParts.Of(t.Coefficient, t.Term).Bottom)).Max();
 
     private static Expr PowerProduct(Rational coefficient, Dictionary<Expr, Rational> factors)
     {

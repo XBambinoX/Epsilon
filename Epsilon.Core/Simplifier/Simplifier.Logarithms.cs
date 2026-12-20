@@ -31,7 +31,7 @@ public static partial class Simplifier
         var top = new List<Expr>();
         var bottom = new List<Expr>();
         Rational number = Rational.Zero;
-        foreach (var (coefficient, term) in CollectTerms(a, term => term))
+        foreach (var (coefficient, term) in CollectTerms(a))
         {
             if (term is Constant c)
                 number += coefficient * c.Value;
@@ -189,7 +189,7 @@ public static partial class Simplifier
     private static (Expr Normal, Rational Shift)? ExponentialSum(Expr sum)
     {
         var powers = new SortedDictionary<Rational, Rational>();
-        foreach (var (coefficient, term) in CollectTerms(sum, term => term))
+        foreach (var (coefficient, term) in CollectTerms(sum))
         {
             var (exponent, factor) = term is Constant c ? (0, coefficient * c.Value) : ((ExponentOfE(term) as Constant)?.Value, coefficient);
             if (exponent is not { } q)

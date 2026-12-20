@@ -9,7 +9,7 @@ public static partial class Simplifier
     // term; binary rules such as sec^2 - tan^2 = 1 also fired only on neighbouring terms.
     private static Expr SimplifySum(Expr sum, Context context)
     {
-        var raw = CollectTerms(sum, term => Simplified(term, context));
+        var raw = CollectTerms(sum, context);
         if (raw.Exists(static t => IsRestricted(t.Term)))
             return WithConditionsOutside(raw);
 
@@ -47,8 +47,8 @@ public static partial class Simplifier
         CollectNegatedSums(combined);
         CollectNumericMultiples(combined, context.Mode);
 
-        var cancelled = combined.Where(t => t.Coefficient.IsZero).Select(t => t.Term).ToList();
-        combined.RemoveAll(t => t.Coefficient.IsZero);
+        var cancelled = combined.FindAll(static t => t.Coefficient.IsZero).ConvertAll(static t => t.Term);
+        combined.RemoveAll(static t => t.Coefficient.IsZero);
         MergeLogarithms(combined);
         MergeExponentialLogarithms(combined, ref constantSum);
         CombineFractions(combined, ref constantSum, context);
@@ -111,13 +111,13 @@ public static partial class Simplifier
     };
 
     // Flattens a chain of Add/Subtract into a flat list of (coefficient, term) pairs, in order,
-    // simplifying each term first. A term that simplifies to a sum (ln(exp(a + b))) is flattened
-    // too; its own terms are simplified already. The left spine is walked in a loop, not by
+    // simplifying each term first if given a context. A term that simplifies to a sum (ln(exp(a + b)))
+    // is flattened too; its own terms are simplified already. The left spine is walked in a loop, not by
     // recursion: a sum of n terms is a chain n levels deep.
-    private static List<(Rational Coefficient, Expr Term)> CollectTerms(Expr sum, Func<Expr, Expr> simplifyTerm)
+    private static List<(Rational Coefficient, Expr Term)> CollectTerms(Expr sum, Context? context = null)
     {
         var terms = new List<(Rational Coefficient, Expr Term)>();
-        AddTermsFromTheEnd(sum, Rational.One, simplified: false, simplifyTerm, terms);
+        AddTermsFromTheEnd(sum, Rational.One, context, terms);
         terms.Reverse();
         return terms;
     }
@@ -125,14 +125,14 @@ public static partial class Simplifier
     // The left spine in a loop, last term first: a stack walking it in order would hold every
     // right term of a long sum at once.
     private static void AddTermsFromTheEnd(
-        Expr e, Rational sign, bool simplified, Func<Expr, Expr> simplifyTerm, List<(Rational Coefficient, Expr Term)> terms)
+        Expr e, Rational sign, Context? context, List<(Rational Coefficient, Expr Term)> terms)
     {
         for (; e is Add or Subtract; e = e.Children[0])
-            AddTermsFromTheEnd(e.Children[1], e is Subtract ? -sign : sign, simplified, simplifyTerm, terms);
+            AddTermsFromTheEnd(e.Children[1], e is Subtract ? -sign : sign, context, terms);
 
-        if (!simplified && simplifyTerm(e) is var simpler && !ReferenceEquals(simpler, e))
+        if (context is not null && Simplified(e, context) is var simpler && !ReferenceEquals(simpler, e))
         {
-            AddTermsFromTheEnd(simpler, sign, simplified: true, simplifyTerm, terms);
+            AddTermsFromTheEnd(simpler, sign, context: null, terms);
             return;
         }
 
@@ -147,7 +147,7 @@ public static partial class Simplifier
     }
 
     private static Expr Negated(Expr sum) =>
-        BuildSum([.. CollectTerms(sum, term => term).Select(t => (-t.Coefficient, t.Term))], Rational.Zero);
+        BuildSum([.. CollectTerms(sum).Select(t => (-t.Coefficient, t.Term))], Rational.Zero);
 
     // Builds c1*t1 + c2*t2 + ... + constant in the given order, writing negative coefficients as
     // subtraction: x - 2y + 3. The coefficients must be nonzero. Also used by Expand.

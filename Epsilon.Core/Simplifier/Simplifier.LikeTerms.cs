@@ -95,7 +95,7 @@ public static partial class Simplifier
     // The sum with its terms in structural order, negated if the first has a minus sign.
     private static (Expr Sum, bool Flipped) PositiveSum(Expr sum)
     {
-        var parts = CollectTerms(sum, term => term)
+        var parts = CollectTerms(sum)
             .Select(p => p.Term is Constant c ? (p.Coefficient * c.Value, (Expr)new Constant(1)) : p)
             .ToList();
         parts.Sort((a, b) => Canonicalizer.StructuralCompare(a.Item2, b.Item2));
@@ -123,15 +123,19 @@ public static partial class Simplifier
         (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)[]? parts = null;
         for (int i = 0; i < terms.Count; i++)
         {
-            if (NumericFactor(terms[i].Term, mode) is var (part, c, d))
+            if (HasNumberFactor(terms[i].Term) && NumericFactor(terms[i].Term, mode) is var (part, c, d))
             {
                 parts ??= new (Expr, Rational, System.Numerics.BigInteger)[terms.Count];
                 parts[i] = (part, terms[i].Coefficient * c, d);
             }
         }
-        if (parts is null)
-            return;
+        if (parts is not null)
+            AddUpEqualParts(terms, parts);
+    }
 
+    private static void AddUpEqualParts(
+        List<(Rational Coefficient, Expr Term)> terms, (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)[] parts)
+    {
         for (int i = 0; i < terms.Count; i++)
             if (parts[i].Part is null)
                 parts[i] = (terms[i].Term, terms[i].Coefficient, 1);
@@ -152,12 +156,9 @@ public static partial class Simplifier
         RemoveTerms(terms, removed);
     }
 
-    // A product or quotient as c sqrt(d) times the rest; null when it holds no number.
+    // A product or quotient as c sqrt(d) times the rest; null when its numbers aren't of that form.
     private static (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)? NumericFactor(Expr term, SimplifyMode mode)
     {
-        if (term is not (Multiply or Divide or Negate) || !HasNumberFactor(term))
-            return null;
-
         var top = new List<Expr>();
         var bottom = new List<Expr>();
         var numbers = new List<Expr>();
@@ -169,14 +170,11 @@ public static partial class Simplifier
             (isNumber ? below ? divisors : numbers : below ? bottom : top).Add(factor);
         });
 
-        if (numbers.Count == 0 && divisors.Count == 0 ||
-            !ExactValues.TryGetSurd(Quotient(numbers, divisors), out Rational c, out var radicand))
-            return null;
-
-        return (Quotient(top, bottom).Canonicalize(), negative ? -c : c, radicand);
+        return (numbers.Count > 0 || divisors.Count > 0) && ExactValues.TryGetSurd(Quotient(numbers, divisors), out Rational c, out var radicand)
+            ? (Quotient(top, bottom).Canonicalize(), negative ? -c : c, radicand)
+            : null;
     }
 
-    // Whether NumericFactor finds a number among the factors, checked before it builds lists.
     private static bool HasNumberFactor(Expr e) =>
-        AnyFactor(e, static f => f is Constant or Sqrt(Constant { Value.Sign: > 0 }));
+        e is Multiply or Divide or Negate && AnyFactor(e, static f => f is Constant or Sqrt(Constant { Value.Sign: > 0 }));
 }
