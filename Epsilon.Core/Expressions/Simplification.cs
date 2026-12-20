@@ -144,8 +144,9 @@ public static partial class Simplifier
             ? !expr.IsProvablyNonPositive(assumptions)
             : expr.IsProvablyPositive(assumptions);
 
-    // For 0 * u = 0. Like 0/0, a u that is undefined whatever the variables are (1/0, x/0, ln(0))
-    // is never dropped; Strict mode also needs u provably defined: 0 * ln(x) keeps x > 0.
+    // For rules that drop u: 0 * u = 0, u/u = 1, sign(exp(u)) = 1. Like 0/0, a u that is undefined
+    // whatever the variables are (1/0, x/0, ln(0)) is never dropped; Strict mode also needs u
+    // provably defined: 0 * ln(x) keeps x > 0.
     internal static bool DefinedForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
         ScanConstantParts(expr) is not null &&
         (mode == SimplifyMode.Generic || DomainConditions(expr, assumptions).Count == 0);
@@ -290,10 +291,23 @@ public static partial class Simplifier
             conditions.Add((kind, expr));
     }
 
-    // u > 0 also gives u != 0 and u >= 0.
+    // u > 0 also gives u != 0 and u >= 0, and the two together give it.
     private static bool IsImplied((DomainKind Kind, Expr Of) condition, HashSet<(DomainKind, Expr)> known) =>
         known.Contains(condition) ||
-        condition.Kind is DomainKind.NonZero or DomainKind.NonNegative && known.Contains((DomainKind.Positive, condition.Of));
+        condition.Kind is DomainKind.NonZero or DomainKind.NonNegative && known.Contains((DomainKind.Positive, condition.Of)) ||
+        condition.Kind is DomainKind.Positive && known.Contains((DomainKind.NonZero, condition.Of)) &&
+            known.Contains((DomainKind.NonNegative, condition.Of));
+
+    // Whether what the parts need in Strict mode is still needed after a rewrite:
+    // (y sqrt(x) + y)/(sqrt(x) + 1) = y only where x >= 0.
+    private static bool KeepsDomain(Expr[] parts, Expr after, Assumptions assumptions, SimplifyMode mode)
+    {
+        if (mode == SimplifyMode.Generic)
+            return true;
+
+        var domain = DomainConditions(after, assumptions);
+        return parts.All(part => DomainConditions(part, assumptions).All(condition => IsImplied(condition, domain)));
+    }
 
     private static Expr? ShorterSurd(Expr expr) =>
         QuadraticSurd.Of(expr) is { } surd && surd.ToExpr() is var worked && NodeCount(worked) < NodeCount(expr) ? worked : null;
@@ -366,7 +380,8 @@ public static partial class Simplifier
 
             // 0 / d = 0 - enlarges the domain by the zeros of d, so Strict mode needs d provably
             // nonzero. Never applies to a literal 0/0, in either mode.
-            case Divide(Constant zero, var d) when zero.Value.IsZero && NonZeroForDomain(d, assumptions, mode):
+            case Divide(Constant zero, var d)
+                when zero.Value.IsZero && NonZeroForDomain(d, assumptions, mode) && DefinedForDomain(d, assumptions, mode):
                 return new Constant(0);
 
             case Divide(var n, var d) when d.Equals(new Constant(1)):
@@ -409,13 +424,14 @@ public static partial class Simplifier
                     new Constant(b.Value.Pow((int)((e.Value.Numerator - 1) / 2))),
                     new Sqrt(b));
 
-            case Power(var b, var e) when e.Equals(new Constant(0)):
+            case Power(var b, var e) when e.Equals(new Constant(0)) && DefinedForDomain(b, assumptions, mode):
                 return new Constant(1);
 
             case Power(var b, var e) when e.Equals(new Constant(1)):
                 return b;
 
-            case Power(var b, var e) when b.Equals(new Constant(0)) && e.IsProvablyPositive(assumptions):
+            case Power(var b, var e)
+                when b.Equals(new Constant(0)) && e.IsProvablyPositive(assumptions) && DefinedForDomain(e, assumptions, mode):
                 return new Constant(0);
 
             // u^(1/2) is written sqrt(u), so that one value has one form: sqrt(y) - y^(1/2) = 0.
@@ -462,7 +478,8 @@ public static partial class Simplifier
             // x^n / x^m = x^(n-m); here and below sqrt(x) counts as x^(1/2).
             case Divide(var n, var d)
                 when IsPower(n, out Expr b1, out Expr e1) && IsPower(d, out Expr b2, out Expr e2) &&
-                     b1.Equals(b2) && CanCancelPowers(b1, IsIntegerConstant(e1) && IsIntegerConstant(e2), assumptions, mode):
+                     b1.Equals(b2) && !e1.Equals(e2) &&
+                     CanCancelPowers(b1, IsIntegerConstant(e1) && IsIntegerConstant(e2), assumptions, mode):
                 return new Power(b1, new Subtract(e1, e2));
 
             // x^n / x = x^(n-1)
@@ -624,10 +641,10 @@ public static partial class Simplifier
             case Sign(var a) when QuadraticSurd.Of(a) is { B.IsZero: false } surd:
                 return new Constant(surd.Sign);
 
-            case Sign(var a) when a.IsProvablyPositive(assumptions):
+            case Sign(var a) when a.IsProvablyPositive(assumptions) && DefinedForDomain(a, assumptions, mode):
                 return new Constant(1);
 
-            case Sign(var a) when a.IsProvablyNegative(assumptions):
+            case Sign(var a) when a.IsProvablyNegative(assumptions) && DefinedForDomain(a, assumptions, mode):
                 return new Constant(-1);
 
             // abs(pi - 1) = pi - 1, sign(1 - pi) = -1: a number takes the sign of its value.
@@ -1012,6 +1029,10 @@ public static partial class Simplifier
     // (b^e1)^e2 = b^(e1*e2) where both sides agree; otherwise the expression is returned unchanged.
     private static Expr CollapsedPower(Expr expr, Expr b, Expr e1, Expr e2, Assumptions assumptions, SimplifyMode mode)
     {
+        // u^0 that isn't 1 already has a u that may be undefined: sqrt(x)^0 isn't x^0.
+        if (e2 is Constant { Value.IsZero: true })
+            return expr;
+
         // Safe to collapse unconditionally only when e1 is an odd integer (sign-preserving:
         // x -> x^e1 never erases the sign of b, so composing exponents afterward can't lose it).
         // Additionally, (x^-1)^-1 = x would become defined at x = 0, so a negative inner
@@ -1088,6 +1109,10 @@ public static partial class Simplifier
         // Generic mode: x^p * x^q = x^(p+q) holds wherever the left side is defined.
         if (mode == SimplifyMode.Generic)
             return true;
+
+        // b^2 * b^-2 = 1 drops b.
+        if (e1 is Constant { Value: var k } && e2 is Constant { Value: var l } && (k + l).IsZero && !DefinedForDomain(baseExpr, assumptions, mode))
+            return false;
 
         // Every real power of a positive base is defined.
         if (baseExpr.IsProvablyPositive(assumptions))
@@ -1550,13 +1575,13 @@ public static partial class Simplifier
         ApplyPythagoreanIdentities(combined, termIndex, ref constantSum, assumptions, mode);
 
         CollectNegatedSums(combined);
-        CollectNumericMultiples(combined);
+        CollectNumericMultiples(combined, mode);
 
         var cancelled = combined.Where(t => t.Coefficient.IsZero).Select(t => t.Term).ToList();
         combined.RemoveAll(t => t.Coefficient.IsZero);
         MergeLogarithms(combined);
         MergeExponentialLogarithms(combined, ref constantSum);
-        CombineFractions(combined, ref constantSum, mode, cache);
+        CombineFractions(combined, ref constantSum, assumptions, mode, cache);
         if (cancelled.Count > 0)
             KeepUndefinedCancelledTerms(combined, cancelled, assumptions, mode, cache);
         Expr result = BuildSum(combined, constantSum);
@@ -1614,7 +1639,8 @@ public static partial class Simplifier
     // cancels: x/(x + 1) + 1/(x + 1) = 1, sqrt(x^2 + 1) - x^2/sqrt(x^2 + 1) = 1/sqrt(x^2 + 1), and
     // a Laplacian whose terms add up to 0 is 0. Where nothing cancels, the terms keep their form:
     // exp(c)/c - 1/c, 1/x + 1/y.
-    private static void CombineFractions(List<(Rational Coefficient, Expr Term)> terms, ref Rational constant, SimplifyMode mode, SimplifyCache cache)
+    private static void CombineFractions(List<(Rational Coefficient, Expr Term)> terms, ref Rational constant, Assumptions assumptions, SimplifyMode mode,
+        SimplifyCache cache)
     {
         if (t_combiningFractions || !terms.Any(t => HasDenominator(t.Term)))
             return;
@@ -1638,7 +1664,8 @@ public static partial class Simplifier
             {
                 t_combiningFractions = false;
             }
-            bool simpler = (DenominatorWeight(after) < weight || cancelled) && NodeCount(after) < NodeCount(sum);
+            bool simpler = (DenominatorWeight(after) < weight || cancelled) && NodeCount(after) < NodeCount(sum) &&
+                           KeepsDomain([sum], after, assumptions, mode);
             if (!simpler)
             {
                 cache.Uncombined.Add(sum);
@@ -1802,7 +1829,7 @@ public static partial class Simplifier
         if (ReferenceEquals(below, d))
             return false;
         result = new Divide(new Multiply(n, power == 1 ? common : new Power(common, new Constant(power))), below);
-        return true;
+        return KeepsDomain([n, d], result, assumptions, mode);
     }
 
     // d with the sum in it replaced by its numerator, and the power the sum is raised to.
@@ -2074,13 +2101,13 @@ public static partial class Simplifier
     // Terms that are c sqrt(d) times the same rest are added up, with the number taken from
     // anywhere in the term: (1/6) pi sqrt(3) + pi/(6sqrt(3)) = (2/9) pi sqrt(3), x/(2y) + x/(3y)
     // = (5/6) x/y. A term without a partner keeps its form, and so do different d: pi + sqrt(2) pi.
-    private static void CollectNumericMultiples(List<(Rational Coefficient, Expr Term)> terms)
+    private static void CollectNumericMultiples(List<(Rational Coefficient, Expr Term)> terms, SimplifyMode mode)
     {
         // Equal terms were added up already, so without a number in some term nothing merges.
         (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)[]? parts = null;
         for (int i = 0; i < terms.Count; i++)
         {
-            if (NumericFactor(terms[i].Term) is var (part, c, d))
+            if (NumericFactor(terms[i].Term, mode) is var (part, c, d))
             {
                 parts ??= new (Expr, Rational, System.Numerics.BigInteger)[terms.Count];
                 parts[i] = (part, terms[i].Coefficient * c, d);
@@ -2126,7 +2153,7 @@ public static partial class Simplifier
     }
 
     // A product or quotient as c sqrt(d) times the rest; null when it holds no number.
-    private static (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)? NumericFactor(Expr term)
+    private static (Expr Part, Rational Coefficient, System.Numerics.BigInteger Radicand)? NumericFactor(Expr term, SimplifyMode mode)
     {
         if (term is not (Multiply or Divide or Negate) || !HasNumberFactor(term))
             return null;
@@ -2145,7 +2172,8 @@ public static partial class Simplifier
                     Split(l, below);
                     Split(r, below);
                     break;
-                case Divide(var n, var d):
+                // y/(1/x) is y x only where x != 0.
+                case Divide(var n, var d) when !below || mode == SimplifyMode.Generic:
                     Split(n, below);
                     Split(d, !below);
                     break;
@@ -2508,7 +2536,10 @@ public static partial class Simplifier
 
         Expr numerator = BuildProduct(top, topFactors), denominator = BuildProduct(bottom, bottomFactors);
         result = IsConstantOne(denominator) ? numerator : new Divide(numerator, denominator);
-        return true;
+        if (KeepsDomain([n, d], result, assumptions, mode))
+            return true;
+        cache.Undivided.Add(quotient);
+        return false;
     }
 
     // Divides one factor of a side, or the side as a whole, by a sum among the factors of the
@@ -2568,19 +2599,53 @@ public static partial class Simplifier
             AddExponent(factors, factor, Rational.One);
     }
 
+    // u/u = 1 drops u, so in Strict mode a u like 1 + sqrt(x) stays, unless the factors that don't
+    // cancel need the same: sqrt(x) u/u = sqrt(x).
+    private static void KeepUndefinedFactors(
+        List<Expr> cancellable, Dictionary<Expr, Rational> top, Dictionary<Expr, Rational> bottom, Assumptions assumptions)
+    {
+        List<Expr> dropped = cancellable.FindAll(u => top[u] == bottom[u] && DomainConditions(u, assumptions).Count > 0);
+        if (dropped.Count == 0)
+            return;
+
+        var domain = new HashSet<(DomainKind, Expr)>();
+        foreach (var (u, exponent) in top.Concat(bottom.Select(b => KeyValuePair.Create(b.Key, -b.Value))))
+            if (!dropped.Contains(u))
+                AddDomainConditions(new Power(u, new Constant(exponent)), assumptions, domain);
+
+        foreach (Expr u in dropped)
+        {
+            var needed = DomainConditions(u, assumptions);
+            if (needed.All(condition => IsImplied(condition, domain)))
+                continue;
+            cancellable.Remove(u);
+            domain.UnionWith(needed);
+        }
+    }
+
+    // With roots taken as powers sqrt(x) sqrt(x) counts as x; where that would lose x >= 0, they
+    // stay factors of their own.
     private static bool TryCancelCommonFactors(
-        Expr numerator, Expr denominator, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache, out Expr? result)
+        Expr numerator, Expr denominator, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache, out Expr? result) =>
+        TryCancelCommonFactors(numerator, denominator, roots: true, assumptions, mode, cache, out result) ||
+        mode == SimplifyMode.Strict && TryCancelCommonFactors(numerator, denominator, roots: false, assumptions, mode, cache, out result);
+
+    private static bool TryCancelCommonFactors(
+        Expr numerator, Expr denominator, bool roots, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache, out Expr? result)
     {
         result = null;
 
-        var (numCoefficient, numFactors) = ExtractFactors(numerator, roots: true);
-        var (denCoefficient, denFactors) = ExtractFactors(denominator, roots: true);
+        var (numCoefficient, numFactors) = ExtractFactors(numerator, roots);
+        var (denCoefficient, denFactors) = ExtractFactors(denominator, roots);
 
         var cancellable = new List<Expr>();
         foreach (Expr baseExpr in numFactors.Keys)
             if (denFactors.TryGetValue(baseExpr, out Rational denExponent) &&
-                CanCancelPowers(baseExpr, numFactors[baseExpr].IsInteger && denExponent.IsInteger, assumptions, mode))
+                CanCancelPowers(baseExpr, numFactors[baseExpr].IsInteger && denExponent.IsInteger, assumptions, mode) &&
+                (numFactors[baseExpr] != denExponent || ScanConstantParts(baseExpr) is not null)) // not ln(0)/ln(0)
                 cancellable.Add(baseExpr);
+        if (mode == SimplifyMode.Strict)
+            KeepUndefinedFactors(cancellable, numFactors, denFactors, assumptions);
 
         if (cancellable.Count == 0)
             return false; // nothing safe to cancel - leave the whole node alone
@@ -2599,10 +2664,11 @@ public static partial class Simplifier
         Expr newNumerator = BuildProduct(numCoefficient, numFactors);
         Expr newDenominator = BuildProduct(denCoefficient, denFactors);
 
-        result = SimplifyCached(
-            IsConstantOne(newDenominator) ? newNumerator : new Divide(newNumerator, newDenominator),
-            assumptions, mode, cache);
+        Expr quotient = IsConstantOne(newDenominator) ? newNumerator : new Divide(newNumerator, newDenominator);
+        if (!KeepsDomain([numerator, denominator], quotient, assumptions, mode))
+            return false;
 
+        result = SimplifyCached(quotient, assumptions, mode, cache);
         return true;
     }
 }

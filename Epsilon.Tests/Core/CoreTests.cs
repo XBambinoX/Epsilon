@@ -2409,6 +2409,53 @@ public class QuotientConstantFactorTests
     public void Terms_that_cancel_where_the_assumptions_define_them_go_in_strict_mode() =>
         Assert.Equal("0", ExprParser.Parse("x/y - x/y").Simplify(Assumptions.None.AssumeNonZero("y"), SimplifyMode.Strict).Print());
 
+    // The first column is also what Strict gives once x >= 0 is known.
+    [Theory]
+    [InlineData("(1 + sqrt(x))/(1 + sqrt(x))", "1", "(sqrt(x) + 1) / (sqrt(x) + 1)")]
+    [InlineData("y*(1 + sqrt(x))/(1 + sqrt(x))", "y", "y * (sqrt(x) + 1) / (sqrt(x) + 1)")]
+    [InlineData("(y*sqrt(x) + y)/(sqrt(x) + 1)", "y", "(y * sqrt(x) + y) / (sqrt(x) + 1)")]
+    [InlineData("(1 + sqrt(x))*(1 + sqrt(x))^(-1)", "1", "(sqrt(x) + 1) * (sqrt(x) + 1)^-1")]
+    [InlineData("exp(sqrt(x))/exp(sqrt(x))", "1", "exp(sqrt(x)) / exp(sqrt(x))")]
+    [InlineData("0/(1 + sqrt(x))", "0", "0 / (sqrt(x) + 1)")]
+    [InlineData("(1 + sqrt(x))^0", "1", "(sqrt(x) + 1)^0")]
+    [InlineData("sqrt(x)^0", "1", "sqrt(x)^0")]
+    [InlineData("0^(1 + sqrt(x))", "0", "0^(sqrt(x) + 1)")]
+    [InlineData("sign(1 + sqrt(x))", "1", "sign(sqrt(x) + 1)")]
+    // What is dropped is needed by something that stays.
+    [InlineData("(1 + sqrt(x))^3/(1 + sqrt(x))", "(sqrt(x) + 1)^2", "(sqrt(x) + 1)^2")]
+    [InlineData("sqrt(x)*(1 + sqrt(x))/(1 + sqrt(x))", "sqrt(x)", "sqrt(x)")]
+    // sqrt(x) sqrt(x) is x only for x >= 0, also where something else cancels.
+    [InlineData("y*sqrt(x)*sqrt(x)*(x^2 + 1)/(x^2 + 1)", "x * y", "y * sqrt(x)^2")]
+    public void A_part_that_cancels_is_dropped_only_where_it_is_defined(string input, string known, string strict)
+    {
+        Expr expr = ExprParser.Parse(input);
+        Assert.Equal(known, expr.Simplify().Print());
+        Assert.Equal(known, expr.Simplify(Assumptions.None.AssumeNonNegative("x"), SimplifyMode.Strict).Print());
+        Assert.Equal(strict, expr.Simplify(SimplifyMode.Strict).Print());
+    }
+
+    [Theory]
+    [InlineData("sqrt(x)^(-2) + 1/x", "2 / x", "1 / x + sqrt(x)^-2")]
+    [InlineData("x*y + y/(1/x)", "2x * y", "x * y + y / (1 / x)")]
+    [InlineData("x + 2/(1/x)", "3x", "x + 2 / (1 / x)")]
+    public void Fractions_are_added_only_where_the_domain_stays(string input, string known, string strict)
+    {
+        Expr expr = ExprParser.Parse(input);
+        Assert.Equal(known, expr.Simplify().Print());
+        Assert.Equal(known, expr.Simplify(Assumptions.None.AssumePositive("x"), SimplifyMode.Strict).Print());
+        Assert.Equal(strict, expr.Simplify(SimplifyMode.Strict).Print());
+    }
+
+    [Theory]
+    [InlineData("0/ln(0)", "0 / ln(0)")]
+    [InlineData("(1/0)^0", "(1 / 0)^0")]
+    [InlineData("ln(0)/ln(0)", "ln(0) / ln(0)")]
+    public void A_number_without_a_value_does_not_cancel(string input, string expected)
+    {
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify().Print());
+        Assert.Equal(expected, ExprParser.Parse(input).Simplify(SimplifyMode.Strict).Print());
+    }
+
     [Theory]
     [InlineData("1/(x/2)", "2 / x", "2 / x")]
     [InlineData("3/(x/2)", "6 / x", "6 / x")]
