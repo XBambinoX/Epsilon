@@ -18,10 +18,8 @@ public sealed class Sign(Expr argument) : UnaryExpr(argument)
     // Argument, where it's a Dirac delta in the distributional sense - not
     // representable as a plain Expr.
     /// <inheritdoc/>
-    protected override Expr DifferentiateCore(string variable) => 
-        throw new NotSupportedException(
-            "The derivative of sign is not supported yet: it is 0 between the jumps but undefined " +
-            "at them, which needs piecewise expressions (planned for a future version).");
+    protected override Expr DifferentiateCore(string variable) =>
+        PiecewiseDerivative.Of(this, variable, child => DerivativeOf(child, variable));
 
     /// <inheritdoc/>
     protected override Expr WithArgument(Expr argument) => new Sign(argument);

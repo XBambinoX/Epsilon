@@ -165,7 +165,7 @@ public class CalculusReadmeExamplesTests
         Assert.Equal("[sigma^2, 2omega * sigma]",
             ExprParser.Parse("omega*sigma^2", "omega", "sigma").Gradient("omega", "sigma").Print());
 
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Gradient());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Gradient());
         Shown.Equal(4.500000000000001, ExprParser.Parse("floor(x)").Integrate(0, 3.5));
         Assert.Equal("abs(x)", Integral("sign(x)"));
         Assert.NotNull(ExprParser.Parse("max(x, 0)").Integrate("x"));
@@ -258,7 +258,7 @@ public class CalculusGradientsDocTests
         Assert.StartsWith("Variable 'x' is listed twice.", Assert.Throws<ArgumentException>(() => F.Gradient("x", "y", "x")).Message);
         Assert.StartsWith("The direction has 3 entries but there are 2 variables.",
             Assert.Throws<ArgumentException>(() => F.DirectionalDerivative([1, 0, 0], "x", "y")).Message);
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Gradient());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Gradient());
     }
 }
 
@@ -1218,7 +1218,7 @@ public class CalculusLimitationsDocTests
     [Fact]
     public void Derivatives()
     {
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Hessian());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Hessian());
 
         var laplacian = ExprParser.Parse("x/(x^2 + y^2 + z^2)^(3/2)").Laplacian("x", "y", "z");
         Assert.NotEqual("0", laplacian.Print());

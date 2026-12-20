@@ -3654,9 +3654,11 @@ public class DifferentiateSimplifiesTests
     [InlineData("asinh(x) + acosh(x) + atanh(x)")]
     [InlineData("exp(x^2) + ln(x^2 + 1)")]
     [InlineData("sqrt(x^2 + 1) + nthroot(x, 3) + abs(x)")]
+    [InlineData("floor(x) + ceiling(2x) + x * round(x) + sign(x - 1)")]
+    [InlineData("min(x, 1) * max(x^2, y) + piecewise(x^2, x < 0, x)")]
     public void Result_is_already_simplified(string input)
     {
-        Expr derivative = ExprParser.Parse(input, "x").Differentiate("x");
+        Expr derivative = ExprParser.Parse(input, "x", "y").Differentiate("x");
 
         Assert.Equal(derivative, derivative.Simplify());
     }
@@ -3678,17 +3680,10 @@ public class DifferentiateSimplifiesTests
 
 public class UnsupportedOperationTests
 {
-    [Theory]
-    [InlineData("floor(x)")]
-    [InlineData("ceiling(x)")]
-    [InlineData("round(x)")]
-    [InlineData("sign(x)")]
-    [InlineData("min(x, 1)")]
-    [InlineData("max(x, 1)")]
-    [InlineData("nthroot(2, x)")]
-    public void Unsupported_derivatives_throw_NotSupportedException_saying_it_is_planned(string input)
+    [Fact]
+    public void The_derivative_of_a_root_by_its_degree_is_planned()
     {
-        var ex = Assert.Throws<NotSupportedException>(() => ExprParser.Parse(input, "x").Differentiate("x"));
+        var ex = Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)", "x").Differentiate("x"));
         Assert.Contains("planned for a future version", ex.Message);
     }
 

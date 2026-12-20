@@ -217,8 +217,15 @@ public class HessianTests
     [Fact]
     public void Unsupported_derivatives_throw()
     {
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Hessian());
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Laplacian());
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").ClassifyCriticalPoint(("x", 0.5), ("y", 0)));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Hessian());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Laplacian());
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").ClassifyCriticalPoint(("x", 0.5), ("y", 0)));
+    }
+
+    [Fact]
+    public void Steps_have_derivatives_between_their_jumps()
+    {
+        Assert.Equal("piecewise(0, x != floor(x))", ExprParser.Parse("floor(x)*y").Laplacian().Print());
+        Assert.Equal(CriticalPointKind.LocalMinimum, ExprParser.Parse("(x - floor(x) - 1/2)^2 + y^2").ClassifyCriticalPoint(("x", 0.5), ("y", 0)));
     }
 }

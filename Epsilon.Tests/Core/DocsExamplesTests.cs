@@ -41,17 +41,10 @@ public class LimitationsDocTests
         Assert.True(ExprParser.Parse("x*x").Simplify().Equals(ExprParser.Parse("x^2")));
     }
 
-    [Theory]
-    [InlineData("floor(x)")]
-    [InlineData("ceiling(x)")]
-    [InlineData("round(x)")]
-    [InlineData("sign(x)")]
-    [InlineData("min(x, 1)")]
-    [InlineData("max(x, 1)")]
-    [InlineData("nthroot(2, x)")]
-    public void Unsupported_derivatives(string input)
+    [Fact]
+    public void Unsupported_derivatives()
     {
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse(input).Differentiate("x"));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)").Differentiate("x"));
     }
 
     [Fact]

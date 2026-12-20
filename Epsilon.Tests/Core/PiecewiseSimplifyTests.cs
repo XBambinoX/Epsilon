@@ -97,8 +97,37 @@ public class PiecewiseSimplifyTests
     {
         Assert.Equal("0 / x + piecewise(1 / x, x > 1, 2)", Simplified("piecewise(1/x, x > 1, 2) + 1/x - 1/x", SimplifyMode.Strict));
         Assert.Equal("0", Simplified("0 * piecewise(x, x < 0, y)", SimplifyMode.Strict));
-        Assert.Equal("0 * piecewise(x, x < 0)", Simplified("0 * piecewise(x, x < 0)", SimplifyMode.Strict));
     }
+
+    [Theory]
+    [InlineData("x * piecewise(0, x != 0)", "piecewise(0, x != 0)")]
+    [InlineData("0 * piecewise(x, x < 0)", "piecewise(0, x < 0)")]
+    [InlineData("1 + piecewise(x, x > 0) - piecewise(y, y < 1)", "piecewise(x - y + 1, x > 0 & y < 1)")]
+    [InlineData("sin(piecewise(x, x > 0))^2", "piecewise(sin(x)^2, x > 0)")]
+    [InlineData("piecewise(x, x > 0) / piecewise(x, x > 0)", "piecewise(1, x > 0)")]
+    [InlineData("piecewise(piecewise(1, x < 1, 2, x > 1), x > 0, 3, x < 0)", "piecewise(1, 0 < x < 1, 2, x > 1, 3, x < 0)")]
+    [InlineData("piecewise(piecewise(1, x < 1), x > 0, 3)", "piecewise(piecewise(1, x < 1), x > 0, 3)")]
+    [InlineData("piecewise(piecewise(1, x > 0, 0), x != 0)", "piecewise(1, x > 0, 0, x < 0)")]
+    [InlineData("piecewise(piecewise(1, x > 0, 0), y > 0)", "piecewise(piecewise(1, x > 0, 0), y > 0)")]
+    [InlineData("piecewise(1/0, x < 0, 1, x > 0)", "piecewise(1, x > 0)")]
+    [InlineData("piecewise(piecewise(x / y, y != 0, x / 0), x > 0, 3, x < -1)", "piecewise(piecewise(x / y, y != 0, x / 0), x > 0, 3, x < -1)")]
+    [InlineData("0 + piecewise(x, piecewise(1, y > 0) < x, 2)", "piecewise(x, piecewise(1, y > 0) < x, 2)")]
+    public void A_condition_goes_to_the_top(string input, string expected) => InBothModes(input, expected);
+
+    [Theory]
+    [InlineData("2max(x, 0) * piecewise(1, x > 0, 0, x < 0)", "piecewise(2x, x > 0, 0, x < 0)")]
+    [InlineData("piecewise(1, x > 0, 0) + 1", "piecewise(2, x > 0, 1)")]
+    [InlineData("x + piecewise(1, x > 0, 0)", "x + piecewise(1, x > 0, 0)")]
+    [InlineData("piecewise(1, x > 0, 2) * piecewise(3, y > 0, 4)", "piecewise(1, x > 0, 2) * piecewise(3, y > 0, 4)")]
+    public void The_rest_of_a_product_or_sum_goes_into_the_cases_where_that_is_shorter(string input, string expected) =>
+        InBothModes(input, expected);
+
+    [Theory]
+    [InlineData("piecewise(1, min(x, 1) > 0, 2)", "piecewise(1, x > 0, 2)")]
+    [InlineData("piecewise(1, max(x, 0) <= 0, 2)", "piecewise(1, x <= 0, 2)")]
+    [InlineData("piecewise(1, max(x, 0) = 0, 2)", "piecewise(1, max(x, 0) = 0, 2)")]
+    [InlineData("piecewise(1, x > 0 & x < 1 & y != 2, 2)", "piecewise(1, 0 < x < 1 & y != 2, 2)")]
+    public void Conditions_on_min_max_and_both_sides_of_an_interval(string input, string expected) => InBothModes(input, expected);
 
     [Fact]
     public void Assumptions_decide_conditions()

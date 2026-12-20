@@ -80,7 +80,7 @@ public class VectorFieldTests
     [Fact]
     public void Unsupported_derivatives_throw()
     {
-        Assert.Throws<NotSupportedException>(() => Field("floor(x)", "y").Divergence("x", "y"));
-        Assert.Throws<NotSupportedException>(() => Field("x", "floor(x)", "z").Curl("x", "y", "z"));
+        Assert.Throws<NotSupportedException>(() => Field("nthroot(2, x)", "y").Divergence("x", "y"));
+        Assert.Throws<NotSupportedException>(() => Field("x", "nthroot(2, x)", "z").Curl("x", "y", "z"));
     }
 }

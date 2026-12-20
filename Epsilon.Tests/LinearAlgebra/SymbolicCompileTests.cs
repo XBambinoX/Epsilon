@@ -316,6 +316,6 @@ public class SymbolicJacobianTests
         Assert.Equal("Variable 'x' is listed twice. (Parameter 'variables')", twice.Message);
         Assert.Throws<ArgumentNullException>(() => f.Jacobian(null!));
         Assert.Throws<ArgumentNullException>(() => f.Jacobian(["x", null!]));
-        Assert.Throws<NotSupportedException>(() => Vector<Expr>.Parse("[floor(x)]").Jacobian(["x"]));
+        Assert.Throws<NotSupportedException>(() => Vector<Expr>.Parse("[nthroot(2, x)]").Jacobian(["x"]));
     }
 }

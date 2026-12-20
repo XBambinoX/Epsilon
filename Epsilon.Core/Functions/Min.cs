@@ -22,9 +22,7 @@ public sealed class Min(Expr left, Expr right) : Expr
 
     /// <inheritdoc/>
     protected override Expr DifferentiateCore(string variable) =>
-        throw new NotSupportedException(
-            "The derivative of min(a, b) is not supported yet: where a = b the left and right " +
-            "derivatives differ, which needs piecewise expressions (planned for a future version).");
+        PiecewiseDerivative.Of(this, variable, child => DerivativeOf(child, variable));
 
     /// <inheritdoc/>
     public override ImmutableArray<Expr> Children => _children;

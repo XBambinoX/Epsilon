@@ -123,6 +123,8 @@ public static partial class Simplifier
             return SimplifyPiecewise(piecewise, new Context(assumptions, mode, cache)).Canonicalize();
 
         Expr simplifiedChildren = expr.MapChildren(new Context(assumptions, mode, cache), static (child, c) => SimplifyCached(child, c.Assumptions, c.Mode, c.Cache));
+        if (WithCasesOutside(simplifiedChildren, new Context(assumptions, mode, cache)) is { } cases)
+            return cases;
         return ApplyRules(simplifiedChildren, assumptions, mode, cache).Canonicalize();
     }
 
@@ -1542,6 +1544,8 @@ public static partial class Simplifier
     private static Expr SimplifySum(Expr sum, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
     {
         var raw = CollectTerms(sum, term => SimplifyCached(term, assumptions, mode, cache));
+        if (raw.Exists(static t => IsRestricted(t.Term)))
+            return WithConditionsOutside(raw);
 
         Rational constantSum = Rational.Zero;
         var combined = new List<(Rational Coefficient, Expr Term)>();
@@ -1587,6 +1591,8 @@ public static partial class Simplifier
         Expr result = BuildSum(combined, constantSum);
         if (SurdSum(combined, constantSum) is { } surd && surd.ToExpr() is var folded && NodeCount(folded) < NodeCount(result))
             return folded;
+        if (combined.Exists(static t => t.Term is Piecewise) && WithCasesOutside(result, new Context(assumptions, mode, cache)) is { } cases)
+            return cases;
 
         // An unchanged sum keeps its instance, and with it the cached hash codes.
         return result.Equals(sum) ? sum : result;

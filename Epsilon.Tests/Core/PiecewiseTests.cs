@@ -163,7 +163,7 @@ public class PiecewiseTests
         Expr less = new Piecewise([(1, X < 0)], 0), lessOrEqual = new Piecewise([(1, X <= 0)], 0), open = new Piecewise([(1, X < 0)]);
 
         Assert.Equal((less + lessOrEqual + open).Canonicalize(), (open + lessOrEqual + less).Canonicalize());
-        Assert.Equal("2piecewise(1, x < 0, 0)", (less + less).Simplify().Print());
+        Assert.Equal("piecewise(2, x < 0, 0)", (less + less).Simplify().Print());
         Assert.NotEqual(new Constant(0), (less - lessOrEqual).Simplify());
     }
 
@@ -248,13 +248,6 @@ public class PiecewiseTests
         Assert.Throws<ArgumentNullException>(() => new Piecewise((IReadOnlyList<PiecewiseBranch>)null!));
         Assert.Throws<ArgumentNullException>(() => new Piecewise((IReadOnlyList<(Expr, Condition)>)null!));
         Assert.Throws<ArgumentNullException>(() => new Piecewise([(X, null!)]));
-    }
-
-    [Fact]
-    public void The_derivative_by_a_variable_it_depends_on_is_planned()
-    {
-        Assert.Equal(new Constant(0), Parabola.Differentiate("y"));
-        Assert.Contains("planned for a future version", Assert.Throws<NotSupportedException>(() => Parabola.Differentiate("x")).Message);
     }
 
     private static Expr Parsed(string input) => ExprParser.Parse(input);

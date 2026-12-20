@@ -47,7 +47,7 @@ public static partial class Simplifier
         }
 
         if (otherwise is null)
-            return branches.Count > 0 ? Build(branches, null) : Nowhere(piecewise, outer);
+            return branches.Count > 0 ? WithoutNested(branches, outer) : Nowhere(piecewise, outer);
 
         Expr last = Simplified(otherwise, reached);
         while (branches.Count > 0 && IsCovered(branches[^1], ref last, ref otherwise))
@@ -97,11 +97,155 @@ public static partial class Simplifier
     private static Expr Build(List<OpenBranch> branches, Expr? otherwise)
     {
         IEnumerable<PiecewiseBranch> all = branches.Select(
-            branch => new PiecewiseBranch(branch.Value, [.. branch.Conditions.Select(condition => condition.Shown)]));
+            branch => new PiecewiseBranch(branch.Value, Chained(branch.Conditions.Select(condition => condition.Shown))));
 
         return otherwise is Piecewise(var more, var last)
             ? new Piecewise([.. all, .. more], last)
             : new Piecewise([.. all], otherwise);
+    }
+
+    // piecewise(piecewise(1, x < 1, 0, x > 1), x > 0, 0, x < 0) =
+    // piecewise(1, 0 < x < 1, 0, x > 1, 0, x < 0): where no case inside holds, none after does
+    // either. For the same reason a branch without a value, 1/0, goes.
+    private static Expr WithoutNested(List<OpenBranch> branches, Context outer)
+    {
+        // piecewise(piecewise(1, x > 0, 0), x != 0) = piecewise(1, x > 0, 0, x < 0), if that is shorter.
+        if (branches is [{ Value: Piecewise(var inner, { } rest) single } only] && !single.Children.Any(HasCases))
+        {
+            Expr whole = Build(branches, null);
+            Condition[] around = [.. only.Conditions.Select(condition => condition.Shown)];
+            Expr flat = Simplified(new Piecewise(
+                [.. inner.Select(one => new PiecewiseBranch(one.Value, [.. around, .. one.Conditions])), new PiecewiseBranch(rest, around)]), outer);
+            return NodeCount(flat) < NodeCount(whole) ? flat : whole;
+        }
+
+        var all = new List<PiecewiseBranch>();
+        for (int i = 0; i < branches.Count; i++)
+        {
+            var (value, shown, before, inside) = branches[i];
+            List<Condition> conditions = Chained(shown.Select(condition => condition.Shown));
+            ImmutableArray<PiecewiseBranch>? cases =
+                value is Piecewise(var nested, null) ? nested : !HasCases(value) && ScanConstantParts(value) is null ? [] : null;
+
+            if (cases is not null && shown.TrueForAll(condition => IsDefined(condition.Shown, before)) && branches[(i + 1)..].TrueForAll(IsRuledOut))
+                all.AddRange(cases.Value.Select(one => new PiecewiseBranch(one.Value, [.. conditions, .. one.Conditions])));
+            else
+                all.Add(new PiecewiseBranch(value, conditions));
+
+            bool IsRuledOut(OpenBranch later) => later.Conditions.Exists(
+                condition => condition.Normal is { } normal && inside.Assumptions.Decide(normal) == false);
+        }
+        return all.Count > 0 ? new Piecewise(all) : Build(branches, null);
+    }
+
+    // 0 < x < 1 for x > 0 and x < 1.
+    private static List<Condition> Chained(IEnumerable<Condition> conditions)
+    {
+        var chained = new List<Condition>();
+        foreach (Condition condition in conditions)
+        {
+            int at = chained.FindIndex(other => other.Left.Equals(condition.Left) && Way(other) * Way(condition) < 0);
+            if (at < 0)
+            {
+                chained.Add(condition);
+                continue;
+            }
+
+            var (lower, upper) = Way(condition) > 0 ? (condition, chained[at]) : (chained[at], condition);
+            chained[at] = new Condition(lower.Right, lower.Comparison.Reversed(), lower.Left);
+            chained.Insert(at + 1, upper);
+        }
+        return chained;
+
+        static int Way(Condition condition) => condition.Comparison switch
+        {
+            Comparison.Less or Comparison.LessOrEqual => -1,
+            Comparison.Greater or Comparison.GreaterOrEqual => 1,
+            _ => 0,
+        };
+    }
+
+    private static bool IsRestricted(Expr expr) => expr is Piecewise { Branches.Length: 1, Otherwise: null };
+
+    // A value under a condition hands the condition on, x * piecewise(0, x != 0) = piecewise(0, x != 0):
+    // both sides have a value at the same points, so nothing is lost in either mode.
+    // With more cases the rest goes into each where that is shorter:
+    // 2max(x, 0) * piecewise(1, x > 0, 0, x < 0) = piecewise(2x, x > 0, 0, x < 0).
+    private static Expr? WithCasesOutside(Expr expr, Context context)
+    {
+        if (expr is Piecewise)
+            return null;
+
+        bool restricted = false, cases = expr is Add or Subtract;
+        foreach (Expr child in expr.Children)
+        {
+            restricted |= IsRestricted(child);
+            cases |= HasCasesAsFactor(child);
+        }
+
+        if (restricted)
+        {
+            var conditions = new List<Condition>();
+            Expr value = expr.MapChildren(child => Unrestricted(child, conditions));
+            return new Piecewise([new PiecewiseBranch(value, conditions)]).Canonicalize();
+        }
+
+        if (!cases || CasesOutside(expr, nested: false) is not { } outside)
+            return null;
+
+        Expr simplified = Simplified(outside, context);
+        return NodeCount(simplified) < NodeCount(expr) ? simplified : null;
+    }
+
+    private static bool HasCasesAsFactor(Expr expr) =>
+        expr is Piecewise || expr is Multiply or Divide or Negate && expr.Children.Any(HasCasesAsFactor);
+
+    // f(piecewise(a, c, b)) = piecewise(f(a), c, f(b)). Null unless expr has just one Piecewise,
+    // itself without another inside if not nested.
+    internal static Piecewise? CasesOutside(Expr expr, bool nested = true)
+    {
+        Piecewise? only = null;
+        return IsOnlyCases(expr, nested, ref only) && only is var (branches, otherwise)
+            ? new Piecewise(
+                [.. branches.Select(branch => new PiecewiseBranch(WithValue(expr, branch.Value), [.. branch.Conditions]))],
+                otherwise is null ? null : WithValue(expr, otherwise))
+            : null;
+    }
+
+    private static bool IsOnlyCases(Expr expr, bool nested, ref Piecewise? only)
+    {
+        if (expr is Piecewise cases)
+        {
+            if (only is not null && !only.Equals(cases) || !nested && cases.Children.Any(HasCases))
+                return false;
+            only = cases;
+            return true;
+        }
+
+        foreach (Expr child in expr.Children)
+            if (!IsOnlyCases(child, nested, ref only))
+                return false;
+        return true;
+    }
+
+    private static Expr WithValue(Expr expr, Expr value) =>
+        expr is Piecewise ? value : expr.MapChildren(value, static (child, v) => WithValue(child, v));
+
+    private static Expr WithConditionsOutside(List<(Rational Coefficient, Expr Term)> terms)
+    {
+        var conditions = new List<Condition>();
+        Expr sum = BuildSum(terms.ConvertAll(t => (t.Coefficient, Unrestricted(t.Term, conditions))), Rational.Zero);
+        return new Piecewise([new PiecewiseBranch(sum, conditions)]);
+    }
+
+    private static Expr Unrestricted(Expr expr, List<Condition> conditions)
+    {
+        if (!IsRestricted(expr))
+            return expr;
+
+        PiecewiseBranch only = ((Piecewise)expr).Branches[0];
+        conditions.AddRange(only.Conditions);
+        return only.Value;
     }
 
     // No branch can be reached and there is no Otherwise: one branch is left to say so.
@@ -129,6 +273,12 @@ public static partial class Simplifier
                 var simplified = new Condition(Simplified(condition.Left, inside), condition.Comparison, Simplified(condition.Right, inside));
                 Expr difference = Simplified(new Subtract(simplified.Left, simplified.Right), inside);
                 Condition? normal = NormalForm(difference, condition.Comparison);
+                while (WithoutMinOrMax(normal, inside) is { } shorter)
+                {
+                    simplified = new Condition(shorter, normal!.Comparison, normal.Right);
+                    difference = Simplified(new Subtract(shorter, normal.Right), inside);
+                    normal = NormalForm(difference, normal.Comparison);
+                }
 
                 bool? holds = Decide(simplified, difference, normal, inside);
                 if (holds == false)
@@ -150,6 +300,29 @@ public static partial class Simplifier
             if (open.Count < 2 || !DropImpliedByLater(open, outer))
                 return new OpenBranch(branch.Value, open, before, inside);
             conditions = open.ConvertAll(condition => condition.Shown);
+        }
+    }
+
+    // min(x, 1) compares with 0 as x does, and max(x, 0) > 0 is x > 0.
+    private static Expr? WithoutMinOrMax(Condition? normal, Context context)
+    {
+        if (normal?.Left is not (Min or Max) || !IsDefined(normal.Left, context))
+            return null;
+
+        Comparison beyond = (normal.Left, normal.Comparison) switch
+        {
+            (Min, Comparison.Less or Comparison.GreaterOrEqual) => Comparison.GreaterOrEqual,
+            (Min, _) => Comparison.Greater,
+            (_, Comparison.Greater or Comparison.LessOrEqual) => Comparison.LessOrEqual,
+            _ => Comparison.Less,
+        };
+        var (a, b) = (normal.Left.Children[0], normal.Left.Children[1]);
+        return IsBeyond(b) ? a : IsBeyond(a) ? b : null;
+
+        bool IsBeyond(Expr side)
+        {
+            Expr difference = Simplified(new Subtract(side, normal.Right), context);
+            return Decide(new Condition(side, beyond, normal.Right), difference, NormalForm(difference, beyond), context) == true;
         }
     }
 

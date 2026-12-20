@@ -92,8 +92,7 @@ public sealed class Piecewise : Expr
 
     /// <inheritdoc/>
     protected override Expr DifferentiateCore(string variable) =>
-        throw new NotSupportedException(
-            "The derivative of a piecewise expression is not supported yet (planned for a future version).");
+        PiecewiseDerivative.Of(this, variable, child => DerivativeOf(child, variable));
 
     // Branch by branch the value and both sides of each condition, then Otherwise.
     /// <inheritdoc/>

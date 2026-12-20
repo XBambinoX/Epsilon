@@ -123,9 +123,13 @@ public abstract class Expr : IEquatable<Expr>
     /// The symbolic partial derivative with respect to <paramref name="variable"/>, simplified
     /// (<see cref="SimplifyMode.Generic"/>). Exactly 0 when the expression does not depend on it.
     /// </summary>
+    /// <remarks>
+    /// Of floor, ceiling, round, sign, min, max and a <see cref="Piecewise"/> it is given by cases
+    /// and has no value where a step jumps or two cases meet: floor(x) gives
+    /// <c>piecewise(0, x != floor(x))</c>.
+    /// </remarks>
     /// <exception cref="NotSupportedException">
-    /// The expression contains a function whose derivative is not supported yet: floor, ceiling,
-    /// round, sign, min, max, or nthroot with a degree that depends on the variable.
+    /// The expression contains an nthroot with a degree that depends on the variable.
     /// </exception>
     public Expr Differentiate(string variable) =>
         RawDerivative(variable).Simplify();
@@ -157,8 +161,7 @@ public abstract class Expr : IEquatable<Expr>
     /// </summary>
     /// <exception cref="InvalidOperationException">The expression has two or more variables.</exception>
     /// <exception cref="NotSupportedException">
-    /// The expression contains a function whose derivative is not supported yet: floor, ceiling,
-    /// round, sign, min, max, or nthroot with a degree that depends on the variable.
+    /// The expression contains an nthroot with a degree that depends on the variable.
     /// </exception>
     public Expr Differentiate()
     {
