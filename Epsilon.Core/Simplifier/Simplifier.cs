@@ -26,44 +26,44 @@ public static partial class Simplifier
     /// <param name="mode">See <see cref="Simplify(Expr, SimplifyMode)"/>.</param>
     /// <returns>An equivalent expression in canonical form.</returns>
     public static Expr Simplify(this Expr expr, Assumptions assumptions, SimplifyMode mode = SimplifyMode.Generic) =>
-        SimplifyCached(expr, assumptions, mode, new SimplifyCache());
+        Simplified(expr, new Context(assumptions, mode));
 
-    // One call simplifies the same subtrees over and over: every fixpoint step re-simplifies
-    // all children. Sums that didn't come out simpler over a common denominator, and quotients
-    // whose sums didn't divide, are kept too: the next step, which checks the result, would try
-    // them again.
-    private sealed class SimplifyCache : Dictionary<Expr, Expr>
+    // What one call goes by, and what it has worked out: it simplifies the same subtrees over and
+    // over, as every fixpoint step re-simplifies all children. Sums that didn't come out simpler over
+    // a common denominator, and quotients whose sums didn't divide, are kept too: the next step,
+    // which checks the result, would try them again.
+    private sealed class Context(Assumptions assumptions, SimplifyMode mode)
     {
-        public HashSet<Expr> Uncombined { get; } = [];
-        public HashSet<Expr> Undivided { get; } = [];
+        public Assumptions Assumptions { get; } = assumptions;
+        public SimplifyMode Mode { get; } = mode;
+        public bool IsGeneric => Mode == SimplifyMode.Generic;
 
+        public Dictionary<Expr, Expr> Results { get; } = [];
+        public HashSet<Expr> Uncombined => field ??= [];
+        public HashSet<Expr> Undivided => field ??= [];
         public Dictionary<Condition, Context> Given => field ??= [];
     }
 
-    private readonly record struct Context(Assumptions Assumptions, SimplifyMode Mode, SimplifyCache Cache);
-
-    private static Expr SimplifyCached(Expr expr, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr Simplified(Expr expr, Context context)
     {
-        if (cache.TryGetValue(expr, out Expr? cached))
-            return cached;
+        if (context.Results.TryGetValue(expr, out Expr? known))
+            return known;
 
-        Expr result = IterateToFixpoint(expr.Canonicalize(), new Context(assumptions, mode, cache), static (e, c) => SimplifyOnce(e, c.Assumptions, c.Mode, c.Cache));
-        cache[expr] = result;
-        cache.TryAdd(result, result);
+        Expr result = IterateToFixpoint(expr.Canonicalize(), context, SimplifyOnce);
+        context.Results[expr] = result;
+        context.Results.TryAdd(result, result);
         return result;
     }
 
-    private static Expr SimplifyOnce(Expr expr, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr SimplifyOnce(Expr expr, Context context)
     {
         if (expr is Add or Subtract)
-            return SimplifySum(expr, assumptions, mode, cache).Canonicalize();
+            return SimplifySum(expr, context).Canonicalize();
         if (expr is Piecewise piecewise)
-            return SimplifyPiecewise(piecewise, new Context(assumptions, mode, cache)).Canonicalize();
+            return SimplifyPiecewise(piecewise, context).Canonicalize();
 
-        Expr simplifiedChildren = expr.MapChildren(new Context(assumptions, mode, cache), static (child, c) => SimplifyCached(child, c.Assumptions, c.Mode, c.Cache));
-        if (WithCasesOutside(simplifiedChildren, new Context(assumptions, mode, cache)) is { } cases)
-            return cases;
-        return ApplyRules(simplifiedChildren, assumptions, mode, cache).Canonicalize();
+        Expr withSimplifiedChildren = expr.MapChildren(context, Simplified);
+        return WithCasesOutside(withSimplifiedChildren, context) ?? ApplyRules(withSimplifiedChildren, context).Canonicalize();
     }
 
     private const int MaxSimplifyIterations = 100;

@@ -7,8 +7,7 @@ public static partial class Simplifier
     // any order: sin^2 + cos^2 + 1 -> 2, 2sin^2 + 3cos^2 -> 2 + cos^2, 1 - sin^2 -> cos^2,
     // 2sec^2 - tan^2 -> sec^2 + 1, R^2 cos^2 + R^2 sin^2 -> R^2, 1 + sinh^2 -> cosh^2.
     private static void ApplyPythagoreanIdentities(
-        List<(Rational Coefficient, Expr Term)> terms, Dictionary<Expr, int> termIndex, ref Rational constant,
-        Assumptions assumptions, SimplifyMode mode)
+        List<(Rational Coefficient, Expr Term)> terms, Dictionary<Expr, int> termIndex, ref Rational constant, Context context)
     {
         var squares = new Dictionary<(Expr F, Expr Square), int>();
         void Register(int i)
@@ -60,7 +59,7 @@ public static partial class Simplifier
 
                 bool keepP = b < a;
                 Rational keptCoefficient = keepP ? a + sb : sa + b;
-                if (keptCoefficient.IsZero && nonZero is not null && !NonZeroForDomain(nonZero, assumptions, mode))
+                if (keptCoefficient.IsZero && nonZero is not null && !NonZeroForDomain(nonZero, context))
                     continue;
 
                 if (keepP)

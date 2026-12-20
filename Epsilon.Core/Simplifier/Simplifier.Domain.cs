@@ -5,27 +5,30 @@ public static partial class Simplifier
     // Domain guards. A rewrite that only enlarges the domain (x/x -> 1 gains x = 0) is
     // allowed in Generic mode, but in Strict mode needs a proof from the assumptions.
     // Generic mode still rejects a literal 0, so 0/0 and similar are never folded.
-    private static bool NonZeroForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
-        mode == SimplifyMode.Generic
+    private static bool NonZeroForDomain(Expr expr, Context context) =>
+        context.IsGeneric
             ? !IsZero(expr)
-            : expr.IsProvablyNonZero(assumptions);
+            : expr.IsProvablyNonZero(context.Assumptions);
 
-    private static bool NonNegativeForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
-        mode == SimplifyMode.Generic
-            ? !expr.IsProvablyNegative(assumptions)
-            : expr.IsProvablyNonNegative(assumptions);
+    private static bool NonNegativeForDomain(Expr expr, Context context) =>
+        context.IsGeneric
+            ? !expr.IsProvablyNegative(context.Assumptions)
+            : expr.IsProvablyNonNegative(context.Assumptions);
 
-    private static bool PositiveForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
-        mode == SimplifyMode.Generic
-            ? !expr.IsProvablyNonPositive(assumptions)
-            : expr.IsProvablyPositive(assumptions);
+    private static bool PositiveForDomain(Expr expr, Context context) =>
+        context.IsGeneric
+            ? !expr.IsProvablyNonPositive(context.Assumptions)
+            : expr.IsProvablyPositive(context.Assumptions);
 
     // For rules that drop u: 0 * u = 0, u/u = 1, sign(exp(u)) = 1. Like 0/0, a u that is undefined
     // whatever the variables are (1/0, x/0, ln(0)) is never dropped, nor is the condition of a
     // Piecewise; Strict mode also needs u provably defined: 0 * ln(x) keeps x > 0.
     internal static bool DefinedForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
+        DefinedForDomain(expr, new Context(assumptions, mode));
+
+    private static bool DefinedForDomain(Expr expr, Context context) =>
         ScanConstantParts(expr) is not null &&
-        DomainConditions(expr, assumptions, mode).Count == 0;
+        DomainConditions(expr, context).Count == 0;
 
     // Whether expr has variables, or null when a part of it is undefined whatever they are: a
     // part without variables that has no value (1/0, ln(0), 0^(-1/2)), or x/0. With real, sqrt(-3)
@@ -56,52 +59,52 @@ public static partial class Simplifier
     // x > 0 for ln(x), cos(x) != 0 for tan(x). A part these don't describe, like asin(x), needs
     // itself defined. Parts without variables were checked by ScanConstantParts. Generic mode
     // keeps only what a Piecewise needs: that one of its cases holds.
-    private static IReadOnlySet<(DomainKind Kind, Expr Of)> DomainConditions(Expr expr, Assumptions assumptions, SimplifyMode mode)
+    private static IReadOnlySet<(DomainKind Kind, Expr Of)> DomainConditions(Expr expr, Context context)
     {
-        if (mode == SimplifyMode.Generic && !HasCases(expr))
+        if (context.IsGeneric && !HasCases(expr))
             return NoDomainConditions;
 
         var conditions = new HashSet<(DomainKind, Expr)>();
-        AddDomainConditions(expr, assumptions, mode, conditions);
+        AddDomainConditions(expr, context, conditions);
         return conditions;
     }
 
     private static readonly IReadOnlySet<(DomainKind, Expr)> NoDomainConditions = new HashSet<(DomainKind, Expr)>();
 
-    private static void AddDomainConditions(Expr expr, Assumptions assumptions, SimplifyMode mode, HashSet<(DomainKind, Expr)> conditions)
+    private static void AddDomainConditions(Expr expr, Context context, HashSet<(DomainKind, Expr)> conditions)
     {
         if (!expr.HasVariables())
             return;
 
         switch (expr)
         {
-            case not Piecewise when mode == SimplifyMode.Generic:
+            case not Piecewise when context.IsGeneric:
                 break;
             case Variable or Add or Subtract or Multiply or Negate or Exp or Sin or Cos or Atan or Sinh or Cosh or Tanh
                 or Asinh or Sech or Abs or Sign or Floor or Ceiling or Round or Min or Max:
                 break;
             case Divide(_, var d):
-                AddNonZero(d, assumptions, conditions);
+                AddNonZero(d, context.Assumptions, conditions);
                 break;
             case Power(var b, Constant e) when e.Value.IsInteger:
                 if (e.Value.Sign < 0)
-                    AddNonZero(b, assumptions, conditions);
+                    AddNonZero(b, context.Assumptions, conditions);
                 break;
             case Power(var b, Constant e):
-                AddSign(e.Value.Sign > 0 ? DomainKind.NonNegative : DomainKind.Positive, b, assumptions, conditions);
+                AddSign(e.Value.Sign > 0 ? DomainKind.NonNegative : DomainKind.Positive, b, context.Assumptions, conditions);
                 break;
             case Power(var b, _):
-                AddSign(DomainKind.Positive, b, assumptions, conditions);
+                AddSign(DomainKind.Positive, b, context.Assumptions, conditions);
                 break;
             case Sqrt(var a):
-                AddSign(DomainKind.NonNegative, a, assumptions, conditions);
+                AddSign(DomainKind.NonNegative, a, context.Assumptions, conditions);
                 break;
             case NthRoot(var a, Constant n) when n.Value.IsInteger:
                 if (n.Value.Numerator.IsEven)
-                    AddSign(DomainKind.NonNegative, a, assumptions, conditions);
+                    AddSign(DomainKind.NonNegative, a, context.Assumptions, conditions);
                 break;
             case Ln(var a):
-                AddSign(DomainKind.Positive, a, assumptions, conditions);
+                AddSign(DomainKind.Positive, a, context.Assumptions, conditions);
                 break;
             case Tan or Sec:
                 conditions.Add((DomainKind.CosNonZero, ((UnaryExpr)expr).Argument));
@@ -110,11 +113,11 @@ public static partial class Simplifier
                 conditions.Add((DomainKind.SinNonZero, ((UnaryExpr)expr).Argument));
                 break;
             case Coth or Csch:
-                AddNonZero(((UnaryExpr)expr).Argument, assumptions, conditions);
+                AddNonZero(((UnaryExpr)expr).Argument, context.Assumptions, conditions);
                 break;
             // What a branch needs, it needs only where it is taken.
             case Piecewise(_, var otherwise):
-                if (otherwise is null || expr.Children.Any(child => DomainConditions(child, assumptions, mode).Count > 0))
+                if (otherwise is null || expr.Children.Any(child => DomainConditions(child, context).Count > 0))
                     conditions.Add((DomainKind.Defined, expr));
                 return;
             default:
@@ -123,7 +126,7 @@ public static partial class Simplifier
         }
 
         foreach (Expr child in expr.Children)
-            AddDomainConditions(child, assumptions, mode, conditions);
+            AddDomainConditions(child, context, conditions);
     }
 
     // u != 0 as conditions on its factors: x^2 * y != 0 is x != 0 and y != 0, the same as 1/x needs.
@@ -161,12 +164,12 @@ public static partial class Simplifier
 
     // Whether what the parts need is still needed after a rewrite: in Strict mode
     // (y sqrt(x) + y)/(sqrt(x) + 1) = y only where x >= 0.
-    private static bool KeepsDomain(Expr[] parts, Expr after, Assumptions assumptions, SimplifyMode mode)
+    private static bool KeepsDomain(Expr[] parts, Expr after, Context context)
     {
-        if (mode == SimplifyMode.Generic && !Array.Exists(parts, HasCases))
+        if (context.IsGeneric && !Array.Exists(parts, HasCases))
             return true;
 
-        var domain = DomainConditions(after, assumptions, mode);
-        return parts.All(part => DomainConditions(part, assumptions, mode).All(condition => IsImplied(condition, domain)));
+        var domain = DomainConditions(after, context);
+        return parts.All(part => DomainConditions(part, context).All(condition => IsImplied(condition, domain)));
     }
 }

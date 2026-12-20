@@ -8,7 +8,7 @@ public static partial class Simplifier
     // first pair). Constants are multiplied together; equal bases get their exponents
     // added, subject to the same domain rules as the binary rules (CanMergeExponents).
     // A negated product is one too: -(-2y^2) = 2y^2, -(2x) = -2x.
-    private static Expr CombineProductFactors(Expr expr, Assumptions assumptions, SimplifyMode mode)
+    private static Expr CombineProductFactors(Expr expr, Context context)
     {
         if (expr is not (Multiply or Negate(Multiply)))
             return expr;
@@ -39,7 +39,7 @@ public static partial class Simplifier
             // Merge into the first group with the same base that allows it; otherwise start
             // a new group (e.g. x and x^-1 stay apart in Strict mode unless x != 0 is known).
             int index = groups.FindIndex(g =>
-                g.Base.Equals(baseExpr) && CanMergeExponents(baseExpr, g.Exponent, exponent, assumptions, mode));
+                g.Base.Equals(baseExpr) && CanMergeExponents(baseExpr, g.Exponent, exponent, context));
 
             if (index >= 0)
                 groups[index] = (baseExpr, AddExponents(groups[index].Exponent, exponent));

@@ -7,9 +7,9 @@ public static partial class Simplifier
     // all of them in one pass. Simplifying every prefix of the chain as a node of its own, as for
     // other nodes, took time growing with the square of the number of terms and recursed once per
     // term; binary rules such as sec^2 - tan^2 = 1 also fired only on neighbouring terms.
-    private static Expr SimplifySum(Expr sum, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr SimplifySum(Expr sum, Context context)
     {
-        var raw = CollectTerms(sum, term => SimplifyCached(term, assumptions, mode, cache));
+        var raw = CollectTerms(sum, term => Simplified(term, context));
         if (raw.Exists(static t => IsRestricted(t.Term)))
             return WithConditionsOutside(raw);
 
@@ -42,22 +42,22 @@ public static partial class Simplifier
             }
         }
 
-        ApplyPythagoreanIdentities(combined, termIndex, ref constantSum, assumptions, mode);
+        ApplyPythagoreanIdentities(combined, termIndex, ref constantSum, context);
 
         CollectNegatedSums(combined);
-        CollectNumericMultiples(combined, mode);
+        CollectNumericMultiples(combined, context.Mode);
 
         var cancelled = combined.Where(t => t.Coefficient.IsZero).Select(t => t.Term).ToList();
         combined.RemoveAll(t => t.Coefficient.IsZero);
         MergeLogarithms(combined);
         MergeExponentialLogarithms(combined, ref constantSum);
-        CombineFractions(combined, ref constantSum, assumptions, mode, cache);
+        CombineFractions(combined, ref constantSum, context);
         if (cancelled.Count > 0)
-            KeepUndefinedCancelledTerms(combined, cancelled, assumptions, mode, cache);
+            KeepUndefinedCancelledTerms(combined, cancelled, context);
         Expr result = BuildSum(combined, constantSum);
         if (SurdSum(combined, constantSum) is { } surd && surd.ToExpr() is var folded && NodeCount(folded) < NodeCount(result))
             return folded;
-        if (combined.Exists(static t => t.Term is Piecewise) && WithCasesOutside(result, new Context(assumptions, mode, cache)) is { } cases)
+        if (combined.Exists(static t => t.Term is Piecewise) && WithCasesOutside(result, context) is { } cases)
             return cases;
 
         // An unchanged sum keeps its instance, and with it the cached hash codes.
@@ -67,8 +67,7 @@ public static partial class Simplifier
     // Terms that add up to 0 go where that keeps the domain, as 0 * u does. ln(0) - ln(0) stays in
     // either mode
     private static void KeepUndefinedCancelledTerms(
-        List<(Rational Coefficient, Expr Term)> terms, List<Expr> cancelled, Assumptions assumptions, SimplifyMode mode,
-        SimplifyCache cache)
+        List<(Rational Coefficient, Expr Term)> terms, List<Expr> cancelled, Context context)
     {
         HashSet<(DomainKind, Expr)>? domain = null;
 
@@ -76,7 +75,7 @@ public static partial class Simplifier
         {
             if (ScanConstantParts(term) is not null)
             {
-                var needed = DomainConditions(term, assumptions, mode);
+                var needed = DomainConditions(term, context);
                 if (needed.Count == 0)
                     continue;
 
@@ -84,7 +83,7 @@ public static partial class Simplifier
                 {
                     domain = [];
                     foreach (var (_, other) in terms)
-                        AddDomainConditions(other, assumptions, mode, domain);
+                        AddDomainConditions(other, context, domain);
                 }
 
                 if (needed.All(condition => IsImplied(condition, domain)))
@@ -94,7 +93,7 @@ public static partial class Simplifier
             }
 
             // In the form 0 * u simplifies to, 0 / y for x/y, so the next pass keeps it as it is.
-            terms.Add((Rational.One, SimplifyCached(0 * term, assumptions, mode, cache)));
+            terms.Add((Rational.One, Simplified(0 * term, context)));
         }
     }
 

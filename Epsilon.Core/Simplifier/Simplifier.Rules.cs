@@ -3,12 +3,13 @@ namespace Epsilon.Core;
 public static partial class Simplifier
 {
     // Sums never get here: SimplifySum handles a whole Add/Subtract chain at once.
-    private static Expr ApplyRules(Expr expr, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr ApplyRules(Expr expr, Context context)
     {
-        Expr combinedProduct = CombineProductFactors(expr, assumptions, mode);
+        Expr combinedProduct = CombineProductFactors(expr, context);
         if (!combinedProduct.Equals(expr))
             return combinedProduct.Canonicalize();
 
+        Assumptions assumptions = context.Assumptions;
         switch (expr)
         {
             case Negate(Negate(var a)):
@@ -24,33 +25,33 @@ public static partial class Simplifier
 
             // Constant folding, 1 * x and equal-base merging for products are all done by
             // CombineProductFactors above; only 0 * x is deliberately left to this rule.
-            case Multiply(var l, var r) when (IsZero(l) ? r : IsZero(r) ? l : null) is { } other && DefinedForDomain(other, assumptions, mode):
+            case Multiply(var l, var r) when (IsZero(l) ? r : IsZero(r) ? l : null) is { } other && DefinedForDomain(other, context):
                 return 0;
 
             case Divide(Constant a, Constant b) when !b.Value.IsZero:
                 return a.Value / b.Value;
 
-            case Divide(var n, var d) when WithoutCommonFactors(n, d, assumptions, mode, cache) is { } cancelled:
+            case Divide(var n, var d) when WithoutCommonFactors(n, d, context) is { } cancelled:
                 return cancelled;
 
-            case Divide(var n, var d) when WithoutPolynomialFactors(expr, n, d, assumptions, mode, cache) is { } divided:
+            case Divide(var n, var d) when WithoutPolynomialFactors(expr, n, d, context) is { } divided:
                 return divided;
 
             // 1/(1 + 1/x) = x/(x + 1), 1/((y^2/z^2 + 1) z) = z/(y^2 + z^2): a sum with fractions in
             // a denominator goes over its common denominator L, which moves up. The quotient wasn't
             // defined where L = 0, so Strict mode needs L provably nonzero.
-            case Divide(var n, var d) when WithoutFractionsBelow(n, d, assumptions, mode) is { } cleared:
+            case Divide(var n, var d) when WithoutFractionsBelow(n, d, context) is { } cleared:
                 return cleared;
 
             // 0 / d = 0 - enlarges the domain by the zeros of d, so Strict mode needs d provably
             // nonzero. Never applies to a literal 0/0, in either mode.
-            case Divide(var n, var d) when IsZero(n) && NonZeroForDomain(d, assumptions, mode) && DefinedForDomain(d, assumptions, mode):
+            case Divide(var n, var d) when IsZero(n) && NonZeroForDomain(d, context) && DefinedForDomain(d, context):
                 return 0;
 
             case Divide(var n, var d) when IsOne(d):
                 return n;
 
-            case Divide(var n, var d) when InLowestTerms(n, d, assumptions, mode, cache) is { } reduced:
+            case Divide(var n, var d) when InLowestTerms(n, d, context) is { } reduced:
                 return reduced;
 
             // 1/i = i^-1 = -i: an i in the denominator moves up with a minus sign, a/(b*i) = -a*i/b.
@@ -78,13 +79,13 @@ public static partial class Simplifier
                      System.Numerics.BigInteger.Abs(e.Value.Numerator) <= MaxExactRootPower:
                 return b.Value.Pow((int)((e.Value.Numerator - 1) / 2)) * new Sqrt(b);
 
-            case Power(var b, var e) when IsZero(e) && DefinedForDomain(b, assumptions, mode):
+            case Power(var b, var e) when IsZero(e) && DefinedForDomain(b, context):
                 return 1;
 
             case Power(var b, var e) when IsOne(e):
                 return b;
 
-            case Power(var b, var e) when IsZero(b) && e.IsProvablyPositive(assumptions) && DefinedForDomain(e, assumptions, mode):
+            case Power(var b, var e) when IsZero(b) && e.IsProvablyPositive(assumptions) && DefinedForDomain(e, context):
                 return 0;
 
             // u^(1/2) is written sqrt(u), so that one value has one form: sqrt(y) - y^(1/2) = 0.
@@ -92,11 +93,11 @@ public static partial class Simplifier
                 return new Sqrt(b);
 
             case Power(Power(var b, var e1), var e2):
-                return CollapsedPower(expr, b, e1, e2, assumptions, mode);
+                return CollapsedPower(expr, b, e1, e2, context);
 
             // Gains a < 0. The two rules for a square and a root skip a^1, which would send a factor
             // into the cases of a Piecewise.
-            case Power(Sqrt(var a), Constant e) when e.Value == 2 && NonNegativeForDomain(a, assumptions, mode):
+            case Power(Sqrt(var a), Constant e) when e.Value == 2 && NonNegativeForDomain(a, context):
                 return a;
 
             case Sqrt(Power(var b, Constant e)) when e.Value == 2:
@@ -104,12 +105,12 @@ public static partial class Simplifier
 
             // sqrt(x)^3 = x^(3/2), on the same terms as (x^(1/2))^3.
             case Power(Sqrt(var b), var e2) when b is not Constant:
-                return CollapsedPower(expr, b, Half, e2, assumptions, mode);
+                return CollapsedPower(expr, b, Half, e2, context);
 
             // sqrt(sqrt(x)) = x^(1/4), sqrt(x^(3/2)) = x^(3/4): a root of a root, as (x^(1/2))^(1/2).
             case Sqrt(var a) when a is Sqrt(not Constant) or Power(not Constant, Constant { Value.IsInteger: false }):
                 var (rootBase, rootExponent) = AsPower(a);
-                return CollapsedPower(expr, rootBase, rootExponent, Half, assumptions, mode);
+                return CollapsedPower(expr, rootBase, rootExponent, Half, context);
 
             // Still reachable: when CombineProductFactors may not add the exponents (Strict mode,
             // x^(1/2) * x^(1/2) would gain x < 0), the equal factors are squared as a whole instead.
@@ -129,10 +130,10 @@ public static partial class Simplifier
                 return a / (b * c);
 
             // a / (b/c) = a*c / b; the left side is undefined where c = 0, the right side isn't.
-            case Divide(var a, Divide(var b, var c)) when NonZeroForDomain(c, assumptions, mode):
+            case Divide(var a, Divide(var b, var c)) when NonZeroForDomain(c, context):
                 return a * c / b;
 
-            case Divide(var n, var d) when QuotientOfPowers(n, d, assumptions, mode) is { } quotient:
+            case Divide(var n, var d) when QuotientOfPowers(n, d, context) is { } quotient:
                 return quotient;
 
             // sin(x)^2 + cos(x)^2 = 1, sec(x)^2 - tan(x)^2 = 1, csc(x)^2 - cot(x)^2 = 1 and their
@@ -144,7 +145,7 @@ public static partial class Simplifier
                 return taken;
 
             // exp(ln(u)) = u, exp(c ln(u)) = u^c and exp(x + ln(y)) = exp(x) * y, where u, y > 0.
-            case Exp or Power(EulerNumber, _) when WithoutLogarithms(expr.Children[^1], assumptions, mode) is { } product:
+            case Exp or Power(EulerNumber, _) when WithoutLogarithms(expr.Children[^1], context) is { } product:
                 return product;
 
             case Divide(var n, var d) when SineOverCosine(n, d) is { } ratio:
@@ -152,7 +153,7 @@ public static partial class Simplifier
 
             // Only where both are defined: sin(x) != 0 and cos(x) != 0.
             case Multiply(Cot(var x), Tan(var y))
-                when x.Equals(y) && NonZeroForDomain(new Sin(x), assumptions, mode) && NonZeroForDomain(new Cos(x), assumptions, mode):
+                when x.Equals(y) && NonZeroForDomain(new Sin(x), context) && NonZeroForDomain(new Cos(x), context):
                 return 1;
 
             // Exact perfect-square root; not a perfect square stays symbolic (falls through).
@@ -211,10 +212,10 @@ public static partial class Simplifier
             case Sign(var a) when (QuadraticSurd.Of(a)?.Sign ?? NumericSign(a)) is { } sign:
                 return sign;
 
-            case Sign(var a) when a.IsProvablyPositive(assumptions) && DefinedForDomain(a, assumptions, mode):
+            case Sign(var a) when a.IsProvablyPositive(assumptions) && DefinedForDomain(a, context):
                 return 1;
 
-            case Sign(var a) when a.IsProvablyNegative(assumptions) && DefinedForDomain(a, assumptions, mode):
+            case Sign(var a) when a.IsProvablyNegative(assumptions) && DefinedForDomain(a, context):
                 return -1;
 
             case Floor(Constant c):
@@ -226,16 +227,16 @@ public static partial class Simplifier
             case Round(Constant c):
                 return c.Value.Round();
 
-            case Min(var a, var b) when IsAtMost(a, b, new Context(assumptions, mode, cache)) is { } smaller:
+            case Min(var a, var b) when IsAtMost(a, b, context) is { } smaller:
                 return smaller ? a : b;
 
-            case Max(var a, var b) when IsAtMost(a, b, new Context(assumptions, mode, cache)) is { } smaller:
+            case Max(var a, var b) when IsAtMost(a, b, context) is { } smaller:
                 return smaller ? b : a;
 
             case Variable x when assumptions.ValueOf(x) is { } value:
                 return value;
 
-            case UnaryExpr { Argument: UnaryExpr { Argument: var a } inner } when IsInverseOf(expr, inner, mode):
+            case UnaryExpr { Argument: UnaryExpr { Argument: var a } inner } when IsInverseOf(expr, inner, context.Mode):
                 return a;
 
             case Acosh(Cosh(var a)):

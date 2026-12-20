@@ -12,7 +12,7 @@ public static partial class Simplifier
     };
 
     // (b^e1)^e2 = b^(e1*e2) where both sides agree; otherwise the expression is returned unchanged.
-    private static Expr CollapsedPower(Expr expr, Expr b, Expr e1, Expr e2, Assumptions assumptions, SimplifyMode mode)
+    private static Expr CollapsedPower(Expr expr, Expr b, Expr e1, Expr e2, Context context)
     {
         // u^0 that isn't 1 already has a u that may be undefined: sqrt(x)^0 isn't x^0.
         if (IsZero(e2))
@@ -20,33 +20,33 @@ public static partial class Simplifier
 
         // (x^-1)^-1 = x would become defined at x = 0, so a negative inner exponent needs either a
         // nonzero base or a positive outer exponent.
-        if (!NonZeroForDomain(b, assumptions, mode) && !e1.IsProvablyPositive(assumptions) && !e2.IsProvablyPositive(assumptions))
+        if (!NonZeroForDomain(b, context) && !e1.IsProvablyPositive(context.Assumptions) && !e2.IsProvablyPositive(context.Assumptions))
             return expr;
 
         // Integer powers compose for any base: (x^2)^3 = x^6, (x^-1)^2 = x^-2.
         // Generic mode: an odd inner exponent keeps the sign of b, and b^(1/2) is undefined for b < 0,
         // so with either the domain only grows. An even one is different: (x^2)^(1/2) = |x|, not x.
         bool composes = IsIntegerConstant(e1) && IsIntegerConstant(e2) ||
-                        mode == SimplifyMode.Generic && e1 is Constant { Value: var inner } && (IsOddInteger(inner) || !inner.IsInteger) ||
-                        b.IsProvablyNonNegative(assumptions);
+                        context.IsGeneric && e1 is Constant { Value: var inner } && (IsOddInteger(inner) || !inner.IsInteger) ||
+                        b.IsProvablyNonNegative(context.Assumptions);
         return composes ? new Power(b, e1 * e2) : expr;
     }
 
     // x^p * x^q = x^(p+q) must not enlarge the domain: x^-1 * x^2 is undefined at x = 0
     // but x^1 isn't, and x^(1/2) * x^(1/2) is undefined for x < 0 but x isn't.
     // Returns true only when both sides are defined at exactly the same points.
-    private static bool CanMergeExponents(Expr baseExpr, Expr e1, Expr e2, Assumptions assumptions, SimplifyMode mode)
+    private static bool CanMergeExponents(Expr baseExpr, Expr e1, Expr e2, Context context)
     {
         // b^2 * b^-2 = 1 drops b.
-        if (e1 is Constant { Value: var k } && e2 is Constant { Value: var l } && (k + l).IsZero && !DefinedForDomain(baseExpr, assumptions, mode))
+        if (e1 is Constant { Value: var k } && e2 is Constant { Value: var l } && (k + l).IsZero && !DefinedForDomain(baseExpr, context))
             return false;
 
         // Generic mode: x^p * x^q = x^(p+q) holds wherever the left side is defined.
-        if (mode == SimplifyMode.Generic)
+        if (context.IsGeneric)
             return true;
 
         // Every real power of a positive base is defined.
-        if (baseExpr.IsProvablyPositive(assumptions))
+        if (baseExpr.IsProvablyPositive(context.Assumptions))
             return true;
 
         if (e1 is not Constant c1 || e2 is not Constant c2)
@@ -59,13 +59,13 @@ public static partial class Simplifier
             // Integer powers are defined for any nonzero base. At 0, both sides agree
             // as long as the exponents share a sign (both defined or both undefined).
             bool sameSign = (p.Sign >= 0 && q.Sign >= 0) || (p.Sign <= 0 && q.Sign <= 0);
-            return sameSign || baseExpr.IsProvablyNonZero(assumptions);
+            return sameSign || baseExpr.IsProvablyNonZero(context.Assumptions);
         }
 
         if (p.Sign >= 0 && q.Sign >= 0)
         {
             // Non-negative exponents are all defined at 0 and for a non-negative base.
-            if (baseExpr.IsProvablyNonNegative(assumptions))
+            if (baseExpr.IsProvablyNonNegative(context.Assumptions))
                 return true;
 
             // For a negative base: a non-integer sum means at least one factor was already
@@ -79,12 +79,12 @@ public static partial class Simplifier
 
     // b^e1 / b^e2 = b^(e1 - e2) gains b = 0 (x^3/x = x^2), and with a root among the exponents
     // also b < 0 (sqrt(x)/x^(3/2) = 1/x), so Strict mode needs both ruled out.
-    private static bool CanCancelPowers(Expr b, bool integerExponents, Assumptions assumptions, SimplifyMode mode) =>
-        NonZeroForDomain(b, assumptions, mode) &&
-        (integerExponents || mode == SimplifyMode.Generic || b.IsProvablyNonNegative(assumptions));
+    private static bool CanCancelPowers(Expr b, bool integerExponents, Context context) =>
+        NonZeroForDomain(b, context) &&
+        (integerExponents || context.IsGeneric || b.IsProvablyNonNegative(context.Assumptions));
 
     // b^p / b^q = b^(p-q) and c b^p / b = c b^(p-1), with sqrt(b) as b^(1/2).
-    private static Expr? QuotientOfPowers(Expr n, Expr d, Assumptions assumptions, SimplifyMode mode)
+    private static Expr? QuotientOfPowers(Expr n, Expr d, Context context)
     {
         var (b, p) = AsPower(n);
         var (c, q) = AsPower(d);
@@ -94,14 +94,14 @@ public static partial class Simplifier
             (b, p) = (n, 1);
 
         if (b.Equals(c))
-            return !p.Equals(q) && CanCancelPowers(b, IsIntegerConstant(p) && IsIntegerConstant(q), assumptions, mode)
+            return !p.Equals(q) && CanCancelPowers(b, IsIntegerConstant(p) && IsIntegerConstant(q), context)
                 ? new Power(b, p - q)
                 : null;
 
         return n is Multiply(var l, var r) ? Times(r, l) ?? Times(l, r) : null;
 
         Expr? Times(Expr rest, Expr power) =>
-            AsPower(power).Base.Equals(d) && QuotientOfPowers(power, d, assumptions, mode) is { } quotient ? rest * quotient : null;
+            AsPower(power).Base.Equals(d) && QuotientOfPowers(power, d, context) is { } quotient ? rest * quotient : null;
     }
 
     private static Expr AddExponents(Expr e1, Expr e2) =>

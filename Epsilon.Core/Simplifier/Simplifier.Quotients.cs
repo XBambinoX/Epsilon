@@ -4,12 +4,11 @@ public static partial class Simplifier
 {
     // With roots taken as powers sqrt(x) sqrt(x) counts as x; where that would lose x >= 0, they
     // stay factors of their own.
-    private static Expr? WithoutCommonFactors(Expr numerator, Expr denominator, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache) =>
-        WithoutCommonFactors(numerator, denominator, roots: true, assumptions, mode, cache) ??
-        (mode == SimplifyMode.Strict ? WithoutCommonFactors(numerator, denominator, roots: false, assumptions, mode, cache) : null);
+    private static Expr? WithoutCommonFactors(Expr numerator, Expr denominator, Context context) =>
+        WithoutCommonFactors(numerator, denominator, roots: true, context) ??
+        (context.IsGeneric ? null : WithoutCommonFactors(numerator, denominator, roots: false, context));
 
-    private static Expr? WithoutCommonFactors(
-        Expr numerator, Expr denominator, bool roots, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr? WithoutCommonFactors(Expr numerator, Expr denominator, bool roots, Context context)
     {
         var (numCoefficient, numFactors) = ExtractFactors(numerator, roots);
         var (denCoefficient, denFactors) = ExtractFactors(denominator, roots);
@@ -17,10 +16,10 @@ public static partial class Simplifier
         var cancellable = new List<Expr>();
         foreach (Expr baseExpr in numFactors.Keys)
             if (denFactors.TryGetValue(baseExpr, out Rational denExponent) &&
-                CanCancelPowers(baseExpr, numFactors[baseExpr].IsInteger && denExponent.IsInteger, assumptions, mode) &&
+                CanCancelPowers(baseExpr, numFactors[baseExpr].IsInteger && denExponent.IsInteger, context) &&
                 (numFactors[baseExpr] != denExponent || ScanConstantParts(baseExpr) is not null)) // not ln(0)/ln(0)
                 cancellable.Add(baseExpr);
-        KeepUndefinedFactors(cancellable, numFactors, denFactors, assumptions, mode);
+        KeepUndefinedFactors(cancellable, numFactors, denFactors, context);
 
         if (cancellable.Count == 0)
             return null;
@@ -37,8 +36,8 @@ public static partial class Simplifier
         }
 
         Expr quotient = BuildQuotient(numCoefficient, numFactors, denCoefficient, denFactors);
-        return KeepsDomain([numerator, denominator], quotient, assumptions, mode)
-            ? SimplifyCached(quotient, assumptions, mode, cache)
+        return KeepsDomain([numerator, denominator], quotient, context)
+            ? Simplified(quotient, context)
             : null;
     }
 
@@ -51,20 +50,20 @@ public static partial class Simplifier
     // u/u = 1 drops u, so in Strict mode a u like 1 + sqrt(x) stays, unless the factors that don't
     // cancel need the same: sqrt(x) u/u = sqrt(x).
     private static void KeepUndefinedFactors(
-        List<Expr> cancellable, Dictionary<Expr, Rational> top, Dictionary<Expr, Rational> bottom, Assumptions assumptions, SimplifyMode mode)
+        List<Expr> cancellable, Dictionary<Expr, Rational> top, Dictionary<Expr, Rational> bottom, Context context)
     {
-        List<Expr> dropped = cancellable.FindAll(u => top[u] == bottom[u] && DomainConditions(u, assumptions, mode).Count > 0);
+        List<Expr> dropped = cancellable.FindAll(u => top[u] == bottom[u] && DomainConditions(u, context).Count > 0);
         if (dropped.Count == 0)
             return;
 
         var domain = new HashSet<(DomainKind, Expr)>();
         foreach (var (u, exponent) in top.Concat(bottom.Select(b => KeyValuePair.Create(b.Key, -b.Value))))
             if (!dropped.Contains(u))
-                AddDomainConditions(new Power(u, new Constant(exponent)), assumptions, mode, domain);
+                AddDomainConditions(new Power(u, new Constant(exponent)), context, domain);
 
         foreach (Expr u in dropped)
         {
-            var needed = DomainConditions(u, assumptions, mode);
+            var needed = DomainConditions(u, context);
             if (needed.All(condition => IsImplied(condition, domain)))
                 continue;
             cancellable.Remove(u);
@@ -75,33 +74,32 @@ public static partial class Simplifier
     // (x^2 - 1)/(x - 1) = x + 1, (x - 1)/(x^2 - 1) = 1/(x + 1): a sum on one side that divides a
     // multiplied-out factor of the other side, or the whole of it, as a polynomial cancels. Like
     // x/x = 1 this gains the zeros of the sum, so Strict mode needs it provably nonzero.
-    private static Expr? WithoutPolynomialFactors(
-        Expr quotient, Expr n, Expr d, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr? WithoutPolynomialFactors(Expr quotient, Expr n, Expr d, Context context)
     {
-        if (!HasSumFactor(n) && !HasSumFactor(d) || cache.Undivided.Contains(quotient))
+        if (!HasSumFactor(n) && !HasSumFactor(d) || context.Undivided.Contains(quotient))
             return null;
 
         var (top, topFactors) = ExtractFactors(n);
         var (bottom, bottomFactors) = ExtractFactors(d);
         var polynomials = new AtomPolynomials();
-        if ((TryDivideBySum(polynomials, ref top, topFactors, bottomFactors, assumptions, mode) ||
-             TryDivideBySum(polynomials, ref bottom, bottomFactors, topFactors, assumptions, mode)) &&
-            BuildQuotient(top, topFactors, bottom, bottomFactors) is var divided && KeepsDomain([n, d], divided, assumptions, mode))
+        if ((TryDivideBySum(polynomials, ref top, topFactors, bottomFactors, context) ||
+             TryDivideBySum(polynomials, ref bottom, bottomFactors, topFactors, context)) &&
+            BuildQuotient(top, topFactors, bottom, bottomFactors) is var divided && KeepsDomain([n, d], divided, context))
             return divided;
 
-        cache.Undivided.Add(quotient);
+        context.Undivided.Add(quotient);
         return null;
     }
 
     // Divides one factor of a side, or the side as a whole, by a sum among the factors of the
     // other side, and updates both.
     private static bool TryDivideBySum(AtomPolynomials polynomials, ref Rational coefficient, Dictionary<Expr, Rational> side,
-        Dictionary<Expr, Rational> other, Assumptions assumptions, SimplifyMode mode)
+        Dictionary<Expr, Rational> other, Context context)
     {
         foreach (var (sum, exponent) in other)
         {
             if (sum is not (Add or Subtract) || !exponent.IsInteger || exponent.Sign <= 0 ||
-                polynomials.Of(sum) is not { Count: > 1 } divisor || !NonZeroForDomain(sum, assumptions, mode))
+                polynomials.Of(sum) is not { Count: > 1 } divisor || !NonZeroForDomain(sum, context))
                 continue;
 
             var degrees = polynomials.Degrees(divisor).ToList();
@@ -137,7 +135,7 @@ public static partial class Simplifier
     // The constant factors of a quotient are reduced like a fraction, with the sign in the
     // numerator: 2x/2 = x, 4x/6 = 2x/3, x/(-2) = -x/2, (2y)/(4x) = y/(2x), 2/(-x - 1) = -2/(x + 1).
     // Both sides are multiplied by the same nonzero number, so the domain stays the same.
-    private static Expr? InLowestTerms(Expr numerator, Expr denominator, Assumptions assumptions, SimplifyMode mode, SimplifyCache cache)
+    private static Expr? InLowestTerms(Expr numerator, Expr denominator, Context context)
     {
         // 0/d and division by 0 are left to their own rules.
         Rational top = ConstantFactor(numerator), bottom = ConstantFactor(denominator);
@@ -152,7 +150,7 @@ public static partial class Simplifier
             return null;
 
         Expr scale = new Rational(ratio.Denominator) / bottom;
-        return SimplifyCached(scale * numerator / (scale * denominator), assumptions, mode, cache);
+        return Simplified(scale * numerator / (scale * denominator), context);
     }
 
     // A product with one i taken out, 2i -> 2; null if there is none.

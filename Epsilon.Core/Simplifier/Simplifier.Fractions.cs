@@ -12,8 +12,7 @@ public static partial class Simplifier
     // cancels: x/(x + 1) + 1/(x + 1) = 1, sqrt(x^2 + 1) - x^2/sqrt(x^2 + 1) = 1/sqrt(x^2 + 1), and
     // a Laplacian whose terms add up to 0 is 0. Where nothing cancels, the terms keep their form:
     // exp(c)/c - 1/c, 1/x + 1/y.
-    private static void CombineFractions(List<(Rational Coefficient, Expr Term)> terms, ref Rational constant, Assumptions assumptions, SimplifyMode mode,
-        SimplifyCache cache)
+    private static void CombineFractions(List<(Rational Coefficient, Expr Term)> terms, ref Rational constant, Context context)
     {
         if (t_combiningFractions || !terms.Any(t => HasDenominator(t.Term)))
             return;
@@ -21,15 +20,15 @@ public static partial class Simplifier
         foreach (List<int> component in LinkedByDenominators(terms))
         {
             Expr sum = BuildSum(component.ConvertAll(i => terms[i]), Rational.Zero).Canonicalize();
-            if (cache.Uncombined.Contains(sum))
+            if (context.Uncombined.Contains(sum))
                 continue;
 
-            var (after, weight, cancelled) = CombiningFractions(() => OverCommonDenominator(component.ConvertAll(i => terms[i]), mode));
+            var (after, weight, cancelled) = CombiningFractions(() => OverCommonDenominator(component.ConvertAll(i => terms[i]), context.Mode));
             bool simpler = (DenominatorWeight(after) < weight || cancelled) && NodeCount(after) < NodeCount(sum) &&
-                           KeepsDomain([sum], after, assumptions, mode);
+                           KeepsDomain([sum], after, context);
             if (!simpler)
             {
-                cache.Uncombined.Add(sum);
+                context.Uncombined.Add(sum);
                 continue;
             }
 
@@ -160,13 +159,13 @@ public static partial class Simplifier
     }
 
     // n / (S * rest) with S a sum with fractions in it, S = N/L: n L / (N * rest), and so for S^k.
-    private static Expr? WithoutFractionsBelow(Expr n, Expr d, Assumptions assumptions, SimplifyMode mode)
+    private static Expr? WithoutFractionsBelow(Expr n, Expr d, Context context)
     {
         if (SumWithFractions(d) is not { } sum)
             return null;
 
-        var (numerator, common, _, _) = CombiningFractions(() => CommonNumerator(CollectTerms(sum, static term => term), mode));
-        if (IsZero(numerator) || HasDenominator(numerator) || HasFractionTerm(numerator) || !NonZeroForDomain(common, assumptions, mode))
+        var (numerator, common, _, _) = CombiningFractions(() => CommonNumerator(CollectTerms(sum, static term => term), context.Mode));
+        if (IsZero(numerator) || HasDenominator(numerator) || HasFractionTerm(numerator) || !NonZeroForDomain(common, context))
             return null;
 
         int power = 1;
@@ -175,7 +174,7 @@ public static partial class Simplifier
             return null;
 
         Expr cleared = n * (power == 1 ? common : common.Pow(power)) / below;
-        return KeepsDomain([n, d], cleared, assumptions, mode) ? cleared : null;
+        return KeepsDomain([n, d], cleared, context) ? cleared : null;
     }
 
     // d with the sum in it replaced by its numerator, and the power the sum is raised to.

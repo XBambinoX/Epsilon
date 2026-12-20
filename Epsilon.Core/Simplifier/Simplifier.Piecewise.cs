@@ -369,7 +369,7 @@ public static partial class Simplifier
         bool HoldsInFirst(BranchCondition condition) =>
             condition.Normal is { } normal && first.Inside.Assumptions.Decide(normal) == true &&
             (first.Needed.Exists(known => normal.Left.Equals(known.Normal?.Left)) ||
-             IsDefined(condition.Shown, first.Inside with { Mode = SimplifyMode.Strict }));
+             IsDefined(condition.Shown, new Context(first.Inside.Assumptions, SimplifyMode.Strict)));
     }
 
     // null where it isn't known, or where a side may have no value.
@@ -396,21 +396,16 @@ public static partial class Simplifier
 
     private static bool HasCases(Expr expr) => expr is Piecewise || expr.Children.Any(HasCases);
 
-    private static Expr Simplified(Expr expr, Context context) =>
-        SimplifyCached(expr, context.Assumptions, context.Mode, context.Cache);
-
     // One context for one condition, whoever asks: the next pass finds what this one simplified.
     private static Context Given(Context context, Condition? normal)
     {
         if (normal is null)
             return context;
-        if (context.Cache.Given.TryGetValue(normal, out Context known))
+        if (context.Given.TryGetValue(normal, out Context? known))
             return known;
 
         Assumptions assumptions = context.Assumptions.Given(normal);
-        return context.Cache.Given[normal] = ReferenceEquals(assumptions, context.Assumptions)
-            ? context
-            : new Context(assumptions, context.Mode, new SimplifyCache());
+        return context.Given[normal] = ReferenceEquals(assumptions, context.Assumptions) ? context : new Context(assumptions, context.Mode);
     }
 
     // "difference compares so with 0" with the numbers on the right, the terms in a fixed order,

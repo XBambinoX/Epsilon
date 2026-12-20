@@ -20,10 +20,10 @@ public static partial class Simplifier
     // exp(a) with the logarithms taken out: exp(c ln(u)) = u^c, and of a sum the terms c ln(u) for
     // numbers c, exp(x + 2ln(y)) = exp(x) * y^2. Undoes ln(exp(x) * y) = x + ln(y) inside
     // exp(ln(exp(x) * y)), and exp(x - ln(exp(x) + 1)) = exp(x) / (exp(x) + 1).
-    private static Expr? WithoutLogarithms(Expr a, Assumptions assumptions, SimplifyMode mode)
+    private static Expr? WithoutLogarithms(Expr a, Context context)
     {
         if (LogarithmMultiple(a) is var (of, times))
-            return !PositiveForDomain(of, assumptions, mode) ? null : IsOne(times) ? of : of.Pow(times);
+            return !PositiveForDomain(of, context) ? null : IsOne(times) ? of : of.Pow(times);
         if (a is not (Add or Subtract))
             return null;
 
@@ -37,7 +37,7 @@ public static partial class Simplifier
                 number += coefficient * c.Value;
             // Only numbers times a logarithm, like SymPy: exp(1 + x ln(2)) stays, and so do the
             // forms that Calculus Gruntz expands in, exp(-x + exp(w) ln(1/w)).
-            else if (term is Ln(var u) && PositiveForDomain(u, assumptions, mode))
+            else if (term is Ln(var u) && PositiveForDomain(u, context))
             {
                 // exp(x - ln(y)) = exp(x) / y, not exp(x) * y^-1.
                 Rational scale = coefficient.Abs();
