@@ -14,8 +14,32 @@ internal sealed class ShiftedIntegrand(Expr expr, string variable)
     private const double MachineEpsilon = 2.220446049250313E-16;
 
     private readonly Func<double, double> _plain = expr.Compile(variable);
+    private readonly bool _hasCases = HasCases(expr);
 
     public IntegrandEnd Near(IntegrationPoint end, int direction, double halfWidth)
+    {
+        IntegrandEnd near = Measured(end, direction, halfWidth);
+        return _hasCases ? BesideJoin(near, end.Value, direction, halfWidth) : near;
+    }
+
+    private static bool HasCases(Expr e) => e is Piecewise || e.Children.Any(HasCases);
+
+    // A derivative such as floor(x)' is undefined at 1 alone, and the nodes nearest 1 are rounded
+    // onto it, as those nearest 0 are in floor(x - 4)': they take the value a little further off,
+    // unless the integrand grows towards the end.
+    private IntegrandEnd BesideJoin(IntegrandEnd near, double at, int direction, double halfWidth)
+    {
+        double rounding = Math.Max(1, Math.Abs(at)) * MachineEpsilon, reach = Math.ScaleB(rounding, 16), far = Math.ScaleB(rounding, 32);
+        if (far > halfWidth)
+            return near;
+
+        double level = _plain(at + direction * reach);
+        return Math.Abs(level) <= 2 * Math.Abs(_plain(at + direction * far))
+            ? near with { At = d => near.At(d) is var value && double.IsNaN(value) && d < reach ? level : value }
+            : near;
+    }
+
+    private IntegrandEnd Measured(IntegrationPoint end, int direction, double halfWidth)
     {
         double at = end.Value, value = _plain(at), unresolved = 0;
         if (double.IsFinite(value))

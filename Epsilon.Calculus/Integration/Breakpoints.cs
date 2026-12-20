@@ -11,10 +11,10 @@ internal readonly record struct IntegrationPoint(double Value, Expr Exact, bool 
 // smooth: the zeros of denominators, of the bases of fractional and negative powers and of the
 // arguments of roots, logarithms, abs and sign; the poles of tan, cot, sec and csc; the edges of
 // the domains of the inverse functions; the kinks of min and max; the jumps of floor, ceiling
-// and round of linear arguments; the peaks and steps of exponentials, sech, cosh, tanh and atan,
-// where the argument or its slope vanishes; and the turns of polynomials among those parts: on
-// an infinite piece the nodes far out are too sparse to see exp(-(x - 200)^2) or
-// sech(10(x - 1000))^2, and all their values there are 0.
+// and round of linear arguments; the edges of the cases of a piecewise expression; the peaks and
+// steps of exponentials, sech, cosh, tanh and atan, where the argument or its slope vanishes;
+// and the turns of polynomials among those parts: on an infinite piece the nodes far out are too
+// sparse to see exp(-(x - 200)^2) or sech(10(x - 1000))^2, and all their values there are 0.
 // Exact where the part that vanishes is linear, numeric otherwise.
 internal static class Breakpoints
 {
@@ -112,6 +112,10 @@ internal static class Breakpoints
             case Floor or Ceiling or Round:
                 foreach (Expr jump in Jumps((UnaryExpr)expr, variable, a, b))
                     yield return jump;
+                break;
+            case Piecewise piecewise:
+                foreach (Condition condition in piecewise.Branches.SelectMany(branch => branch.Conditions))
+                    yield return condition.Left - condition.Right;
                 break;
         }
 

@@ -1,6 +1,6 @@
 # Known limitations
 
-What version 1.2.0 of `Epsilon.Calculus` doesn't do yet. Each example is checked
+What version 1.2.1 of `Epsilon.Calculus` doesn't do yet. Each example is checked
 by a test (in `Epsilon.Tests/Calculus/DocsTests.cs`), so when a limitation is lifted this page
 is updated with it. The expressions have
 [limitations of their own](../../Epsilon.Core/docs/limitations.md).
@@ -32,6 +32,9 @@ is updated with it. The expressions have
 - **floor, ceiling and round are integrated only alone and of linear arguments**: `x*floor(x)`,
   `floor(x)^2` and `floor(x^2)` throw `NotSupportedException`. Their definite integrals are
   [numbers](numeric-integration.md#kinks-jumps-and-peaks) all the same.
+- **Piecewise expressions have no antiderivatives yet**: `piecewise(x^2, x < 1, 3)` throws
+  `NotSupportedException`, and so does its exact integral from 0 to 2. As a number that integral
+  is [found](numeric-integration.md#kinks-jumps-and-peaks).
 - **Complex numbers only where the integrand splits into real and imaginary parts**, each
   integrated by the rules of real functions; see
   [The imaginary unit](symbolic-integration.md#the-imaginary-unit). `atan(x + i)` and
@@ -105,6 +108,8 @@ is updated with it. The expressions have
 - **A potential holds where the field is defined**: [-y, x]/(x^2 + y^2) has equal derivatives
   and no potential around 0, and with a symbol, as [a*y, x], whether a field is a gradient isn't
   decided and `Potential` throws `NotSupportedException`.
+- **A curve that jumps is taken without its jumps**: the length of [floor(t), t] for t from 0 to 3
+  is 3, that of its three segments.
 - **Only curves**: integrals over surfaces and solids aren't there yet.
 
 ## Series
@@ -117,6 +122,8 @@ is updated with it. The expressions have
   pi/2 - sqrt(2) (1 - x)^(1/2) + ... there.
 - **A coefficient with a symbol in it is taken as other than 0**: `1/(x - a)` at 0 starts with
   -1/a, which doesn't hold for a = 0.
+- **Piecewise expressions have no series yet**: `piecewise(x^2, x < 1, 3)` at 0 throws
+  `NotSupportedException`, though it is x^2 there.
 - **A point given as a double is its decimal**, as for the core's numbers: `tan(x)` at
   `Math.PI / 2` is expanded at 15707963267949/10000000000000, without its pole.
 
@@ -129,6 +136,8 @@ is updated with it. The expressions have
 - **Rates of growth at an irrational ratio in one sum**: `2^x - 3^x` and `x^pi - x^2` at inf
   throw `NotSupportedException`. In one product or under one logarithm they are found:
   2^x/3^x at inf is 0, and (2^x + 3^x)^(1/x) is 3.
+- **Limits of piecewise expressions aren't found yet**, as the case that holds next to the point
+  isn't chosen: `piecewise(x^2, x < 1, 3)` at 0 throws `NotSupportedException`.
 - **Real expressions only**: `exp((i - 1)*x)` at inf, which is 0, throws.
 - **A coefficient with a symbol is taken as other than 0**, as in series, and with symbols the
   side an expression isn't real on isn't left out: `sqrt(x - a)` at x = a throws, though from
@@ -141,8 +150,11 @@ is updated with it. The expressions have
 
 ## Derivatives
 
-- **floor, ceiling, round, sign, min and max have no derivatives** in the core yet, so
-  gradients and Hessians of expressions with them throw `NotSupportedException`.
+- **There is no derivative where two cases meet or a step jumps**, even where both sides have
+  the same slope: the gradient of max(x, 0)^2 is `piecewise(2x, x > 0, 0, x < 0)`, NaN at 0, and
+  `ClassifyCriticalPoint` throws `InvalidOperationException` there.
+- **A root has no derivative by its degree**: the Hessian of `nthroot(2, x)*y` throws
+  `NotSupportedException`.
 - **A zero may show only in value** where a sum doesn't cancel against its fractional powers,
   as in the Laplacian of the dipole x/r^3:
 

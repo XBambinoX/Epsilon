@@ -411,6 +411,49 @@ public class NumericIntegrationTests
         Assert.Equal(2, ExprParser.Parse("3").Integrate("t", 0, 2.0 / 3), 1e-15);
     }
 
+    // piecewise(1, 0 < x < 1, 0) over [-10, 10] was 0, and a jump at 1/3 threw.
+    [Theory]
+    [InlineData("piecewise(1, 0 < x < 1, 0)", -10, 10, 1)]
+    [InlineData("piecewise(1, 1000 < x < 1001, 0)", -Inf, Inf, 1)]
+    [InlineData("piecewise(1, x < 1/3, 2)", 0, 1, 5.0 / 3)]
+    [InlineData("piecewise(x, x < sqrt(2), 0)", 0, 2, 1)]
+    [InlineData("piecewise(1, x^2 < 2, 0)", 0, 5, 1.4142135623730951)]
+    [InlineData("piecewise(1, abs(x - 3.0217) < 1/1000, 0)", 0, 10, 0.002)]
+    [InlineData("piecewise(1, exp(x) > 2, 0)", 0, 1, 0.3068528194400547)]
+    [InlineData("piecewise(1, sin(x) > 0, 0)", 0, 4 * Math.PI, 2 * Math.PI)]
+    [InlineData("sin(piecewise(1, x < 1/3, 2))", 0, 1, 0.8866886128197533)]
+    [InlineData("piecewise(piecewise(1, x < 1/2, 2), x < 3/4, 3)", 0, 1, 1.75)]
+    [InlineData("piecewise(1/sqrt(x), x > 0, 0)", -1, 1, 2)]
+    [InlineData("piecewise(exp(-x), x > 0, exp(x))", -Inf, Inf, 2)]
+    [InlineData("piecewise(sin(x)/x, x != 0, 1)", -1, 1, 2 * SineIntegralOf1)]
+    [InlineData("piecewise(7, x = 1, x)", 0, 2, 2)]
+    public void Given_by_cases(string integrand, double a, double b, double integral) =>
+        Assert.Equal(integral, Integrate(integrand, a, b), 1e-11);
+
+    [Fact]
+    public void Given_by_cases_and_undefined_between_the_limits()
+    {
+        Fails("piecewise(x, x > 0)", -1, 1);
+        Fails("piecewise(x, x > 2, x, x < 1)", 0, 3);
+        Fails("piecewise(1/x, x > 0, 0)", -1, 1);
+    }
+
+    // A derivative is undefined where a step jumps or two cases meet, and the integral of it is
+    // what the function changes by between its jumps.
+    [Theory]
+    [InlineData("floor(x)", 0, 3, 0)]
+    [InlineData("x*floor(x)", 0, 3, 3)]
+    [InlineData("x*floor(x - 4)", -1, 1, -9)]
+    [InlineData("round(x)*x", 0, 2, 2)]
+    [InlineData("sign(x)", -1, 1, 0)]
+    [InlineData("max(x, 1)", 0, 3, 2)]
+    [InlineData("min(x^2, x)", 0, 2, 2)]
+    [InlineData("max(sin(x), cos(x))", 0, 2, -0.09070257317431829)]
+    [InlineData("min(x^3, cos(x))", 0, 1, 0.5403023058681398)]
+    [InlineData("piecewise(x^2, x < 1, 3)", 0, 2, 1)]
+    public void Of_derivatives_undefined_at_a_point(string expr, double a, double b, double integral) =>
+        Assert.Equal(integral, ExprParser.Parse(expr).Differentiate("x").Integrate("x", a, b), 1e-11);
+
     [Fact]
     public void Arguments_are_checked()
     {

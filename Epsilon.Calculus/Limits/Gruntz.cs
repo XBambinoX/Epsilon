@@ -289,6 +289,8 @@ internal sealed class Gruntz(string variable)
     {
         if (!e.DependsOn(variable))
             return e;
+        if (e is Piecewise)
+            throw new NotSupportedException($"Which case of {e.Print()} holds for large {variable} isn't worked out.");
 
         e = e.MapChildren(Prepare);
         Expr u = e is UnaryExpr unary ? unary.Argument : e;

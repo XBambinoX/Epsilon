@@ -165,8 +165,10 @@ public class CalculusReadmeExamplesTests
         Assert.Equal("[sigma^2, 2omega * sigma]",
             ExprParser.Parse("omega*sigma^2", "omega", "sigma").Gradient("omega", "sigma").Print());
 
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Gradient());
+        Assert.Equal("piecewise(2x, x^2 > y, 0, x^2 < y)", ExprParser.Parse("max(x^2, y)").Gradient("x", "y")[0].Print());
         Shown.Equal(4.500000000000001, ExprParser.Parse("floor(x)").Integrate(0, 3.5));
+        Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate("x"));
         Assert.Equal("abs(x)", Integral("sign(x)"));
         Assert.NotNull(ExprParser.Parse("max(x, 0)").Integrate("x"));
         Assert.Equal("x * floor(x) - (floor(x) + 1) * floor(x) / 2", Integral("floor(x)"));
@@ -223,6 +225,18 @@ public class CalculusGradientsDocTests
         var gradient = F.Gradient("x", "y");
         Assert.Equal("[4, 0.5838531634528576]", gradient.Evaluate(("x", 1), ("y", 2)).ToString());
         Assert.Equal("[4, 0.5838531634528576]", gradient.Compile("x", "y")(1, 2).ToString());
+    }
+
+    [Fact]
+    public void Functions_given_by_cases()
+    {
+        var ridge = ExprParser.Parse("max(x^2, y)").Gradient("x", "y");
+
+        Assert.Equal("[piecewise(2x, x^2 > y, 0, x^2 < y), piecewise(0, x^2 > y, 1, x^2 < y)]", ridge.Print());
+        Assert.Equal("[4, 0]", ridge.Evaluate(("x", 2), ("y", 1)).ToString());
+        Assert.Equal("[NaN, NaN]", ridge.Evaluate(("x", 1), ("y", 1)).ToString());
+
+        Assert.Equal("[piecewise(0, x != floor(x)), floor(x)]", ExprParser.Parse("floor(x)*y").Gradient("x", "y").Print());
     }
 
     [Fact]
@@ -512,9 +526,15 @@ public class CalculusNumericIntegrationDocTests
         Shown.Equal(2.499999999999999, Integrate("abs(x)", -1, 2));
         Shown.Equal(0.24999999999999992, Integrate("min(x, 1 - x)", 0, 1));
         Shown.Equal(4.500000000000001, Integrate("floor(x)", 0, 3.5));
+        Shown.Equal(3.3333333333333353, Integrate("piecewise(x^2, x < 1, 3)", 0, 2));
+        Shown.Equal(1, Integrate("piecewise(1, 0 < x < 1, 0)", -10, 10));
         Shown.Equal(1.772453850905513, Integrate("exp(-(x - 200)^2)", -Inf, Inf));
         Shown.Equal(0.19999999999998613, Integrate("sech(10*(x - 1000))^2", -Inf, Inf));
         Shown.Equal(3.1415926535897935E-05, Integrate("1/(1 + 1e10*(x - 1000)^2)", -1e300, 1e300));
+
+        Expr derivative = ExprParser.Parse("x*floor(x)").Differentiate("x");
+        Assert.Equal("piecewise(floor(x), x != floor(x))", derivative.Simplify().Print());
+        Shown.Equal(3, derivative.Integrate(0, 3));
 
         Shown.Equal(3140.3068990234406, Integrate("1/(sin(x)^2 + 1e-6)", -1, 1));
         Assert.Equal(3140.306899023443, 2 / Math.Sqrt(1e-6 * (1 + 1e-6)) * Math.Atan(Math.Sqrt((1 + 1e-6) / 1e-6) * Math.Tan(1)), 1e-10);
@@ -1126,6 +1146,9 @@ public class CalculusLimitationsDocTests
         foreach (string integrand in new[] { "x*floor(x)", "floor(x)^2", "floor(x^2)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
         Shown.Equal(4.500000000000001, ExprParser.Parse("floor(x)").Integrate(0, 3.5));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate("x"));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2));
+        Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
         Assert.Equal("abs(x)", ExprParser.Parse("sign(x)").Integrate("x").Print());
 
         Assert.Equal("i * x^2 / 2", ExprParser.Parse("i*x").Integrate("x").Print());
@@ -1180,11 +1203,13 @@ public class CalculusLimitationsDocTests
         Assert.Throws<NotSupportedException>(() => Vector<Expr>.Parse("[a*y, x]").Potential("x", "y"));
         Assert.Equal("2 * π", Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]").LineIntegralExact(
             new Curve("t", Vector<Expr>.Parse("[cos(t), sin(t)]"), 0, 2 * Expr.PI), "x", "y").Print());
+        Shown.Equal(3, ExprParser.Parse("1").LineIntegral(new Curve("t", Vector<Expr>.Parse("[floor(t), t]"), 0, 3), "x", "y"));
     }
 
     [Fact]
     public void Series()
     {
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3));
         foreach (string expr in new[] { "ln(x)", "x*ln(x)", "exp(1/x)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(expr).Series("x", 0, 3));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("asin(x)").Series("x", 1, 3));
@@ -1198,6 +1223,7 @@ public class CalculusLimitationsDocTests
     {
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("x/(2 + sin(x))").Limit("x", double.PositiveInfinity));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("sin(1/x)").Limit("x", 0));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Limit("x", 0));
 
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("2^x - 3^x").Limit("x", double.PositiveInfinity));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("x^pi - x^2").Limit("x", double.PositiveInfinity));
@@ -1218,6 +1244,10 @@ public class CalculusLimitationsDocTests
     [Fact]
     public void Derivatives()
     {
+        Expr smooth = ExprParser.Parse("max(x, 0)^2");
+        Assert.Equal("[piecewise(2x, x > 0, 0, x < 0)]", smooth.Gradient("x").Print());
+        Assert.Equal(double.NaN, smooth.Gradient("x").Evaluate(("x", 0))[0]);
+        Assert.Throws<InvalidOperationException>(() => smooth.ClassifyCriticalPoint(("x", 0)));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("nthroot(2, x)*y").Hessian());
 
         var laplacian = ExprParser.Parse("x/(x^2 + y^2 + z^2)^(3/2)").Laplacian("x", "y", "z");
