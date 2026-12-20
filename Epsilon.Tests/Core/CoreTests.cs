@@ -3434,6 +3434,7 @@ public class NestingLimitTests
     {
         Repeat("piecewise(1, x < 0, ", 256) + "x" + Repeat(")", 256),
         Repeat("piecewise(1, ", 256) + "x" + Repeat(" < 0, x)", 256),
+        Repeat("piecewise(", 256) + "x" + string.Concat(Enumerable.Range(1, 256).Select(k => $", x < {k}, {k})")),
     };
 
     public static TheoryData<string> InputsOverTheLimit => new()
@@ -3464,6 +3465,11 @@ public class NestingLimitTests
             expr.ToLatex();
         });
     }
+
+    [Theory]
+    [MemberData(nameof(PiecewiseAtTheLimit))]
+    public void A_piecewise_at_the_limit_is_simplified_on_a_small_stack(string input) =>
+        RunOnSmallStack(() => ExprParser.Parse(input).Simplify());
 
     [Theory]
     [MemberData(nameof(InputsOverTheLimit))]

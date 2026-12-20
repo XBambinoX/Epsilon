@@ -141,3 +141,50 @@ public sealed record Condition
         _ => "\\geq",
     };
 }
+
+internal static class Comparisons
+{
+    // Whether the comparison holds for sides whose difference has this sign.
+    public static bool Holds(this Comparison comparison, int sign) => comparison switch
+    {
+        Comparison.Equal => sign == 0,
+        Comparison.NotEqual => sign != 0,
+        Comparison.Less => sign < 0,
+        Comparison.LessOrEqual => sign <= 0,
+        Comparison.Greater => sign > 0,
+        _ => sign >= 0,
+    };
+
+    // The comparison that holds for just the signs given: <= for -1 and 0. Null for none or all of them.
+    public static Comparison? Where(Func<int, bool> holds) => (holds(-1), holds(0), holds(1)) switch
+    {
+        (true, false, false) => Comparison.Less,
+        (true, true, false) => Comparison.LessOrEqual,
+        (false, true, false) => Comparison.Equal,
+        (false, true, true) => Comparison.GreaterOrEqual,
+        (false, false, true) => Comparison.Greater,
+        (true, false, true) => Comparison.NotEqual,
+        _ => null,
+    };
+
+    // Holds exactly where the other fails: x < 1 and x >= 1.
+    public static Comparison Opposite(this Comparison comparison) => comparison switch
+    {
+        Comparison.Equal => Comparison.NotEqual,
+        Comparison.NotEqual => Comparison.Equal,
+        Comparison.Less => Comparison.GreaterOrEqual,
+        Comparison.LessOrEqual => Comparison.Greater,
+        Comparison.Greater => Comparison.LessOrEqual,
+        _ => Comparison.Less,
+    };
+
+    // With the sides swapped, or both negated: x < 1 and 1 > x.
+    public static Comparison Reversed(this Comparison comparison) => comparison switch
+    {
+        Comparison.Less => Comparison.Greater,
+        Comparison.LessOrEqual => Comparison.GreaterOrEqual,
+        Comparison.Greater => Comparison.Less,
+        Comparison.GreaterOrEqual => Comparison.LessOrEqual,
+        _ => comparison,
+    };
+}

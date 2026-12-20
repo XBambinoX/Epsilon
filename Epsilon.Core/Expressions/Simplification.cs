@@ -1,7 +1,7 @@
 namespace Epsilon.Core;
 
 /// <summary>Algebraic simplification of expressions.</summary>
-public static class Simplifier
+public static partial class Simplifier
 {
     /// <summary>
     /// Simplifies without any assumptions about the variables: folds constants, combines like terms
@@ -36,6 +36,8 @@ public static class Simplifier
     {
         public HashSet<Expr> Uncombined { get; } = [];
         public HashSet<Expr> Undivided { get; } = [];
+
+        public Dictionary<Condition, Context> Given => field ??= [];
     }
 
     private readonly record struct Context(Assumptions Assumptions, SimplifyMode Mode, SimplifyCache Cache);
@@ -117,6 +119,8 @@ public static class Simplifier
     {
         if (expr is Add or Subtract)
             return SimplifySum(expr, assumptions, mode, cache).Canonicalize();
+        if (expr is Piecewise piecewise)
+            return SimplifyPiecewise(piecewise, new Context(assumptions, mode, cache)).Canonicalize();
 
         Expr simplifiedChildren = expr.MapChildren(new Context(assumptions, mode, cache), static (child, c) => SimplifyCached(child, c.Assumptions, c.Mode, c.Cache));
         return ApplyRules(simplifiedChildren, assumptions, mode, cache).Canonicalize();
@@ -147,15 +151,16 @@ public static class Simplifier
         (mode == SimplifyMode.Generic || DomainConditions(expr, assumptions).Count == 0);
 
     // Whether expr has variables, or null when a part of it is undefined whatever they are: a
-    // part without variables that has no value (1/0, ln(0), 0^(-1/2)), or x/0.
-    private static bool? ScanConstantParts(Expr expr)
+    // part without variables that has no value (1/0, ln(0), 0^(-1/2)), or x/0. With real, sqrt(-3)
+    // is undefined too.
+    private static bool? ScanConstantParts(Expr expr, bool real = false)
     {
         bool hasVariables = expr.Children.Length == 0 && expr.HasVariables();
         bool lastHasVariables = false; // of a quotient, the denominator
 
         foreach (Expr child in expr.Children)
         {
-            if (ScanConstantParts(child) is not { } childHasVariables)
+            if (ScanConstantParts(child, real) is not { } childHasVariables)
                 return null;
 
             hasVariables |= childHasVariables;
@@ -163,7 +168,7 @@ public static class Simplifier
         }
 
         if (!hasVariables)
-            return HasValue(expr) ? false : null;
+            return (real ? RealValue(expr) is { } value && double.IsFinite(value) : HasValue(expr)) ? false : null;
 
         return expr is Divide(_, var d) && !lastHasVariables && IsZeroValue(d) ? null : true;
     }
@@ -245,6 +250,11 @@ public static class Simplifier
             case Coth or Csch:
                 AddNonZero(((UnaryExpr)expr).Argument, assumptions, conditions);
                 break;
+            // What a branch needs, it needs only where it is taken.
+            case Piecewise(_, var otherwise):
+                if (otherwise is null || expr.Children.Any(child => DomainConditions(child, assumptions).Count > 0))
+                    conditions.Add((DomainKind.Defined, expr));
+                return;
             default:
                 conditions.Add((DomainKind.Defined, expr));
                 break;
@@ -297,6 +307,9 @@ public static class Simplifier
 
         return Math.Abs(value) > 1e-10 * LargestPart(constant) ? Math.Sign(value) : null;
     }
+
+    internal static int? SignOfNumber(Expr constant) =>
+        constant is Constant { Value.Sign: var sign } ? sign : NumericSign(constant);
 
     private static double LargestPart(Expr constant) =>
         constant.Children.Aggregate(
@@ -602,7 +615,7 @@ public static class Simplifier
             case Abs(var a) when a.IsProvablyNonNegative(assumptions):
                 return a;
 
-            case Abs(var a) when a.IsProvablyNegative(assumptions):
+            case Abs(var a) when a.IsProvablyNonPositive(assumptions):
                 return new Negate(a);
 
             case Sign(Constant c):
@@ -638,6 +651,15 @@ public static class Simplifier
 
             case Max(Constant a, Constant b):
                 return new Constant(a.Value > b.Value ? a.Value : b.Value);
+
+            case Min(var a, var b) when IsAtMost(a, b, new Context(assumptions, mode, cache)) is { } smaller:
+                return smaller ? a : b;
+
+            case Max(var a, var b) when IsAtMost(a, b, new Context(assumptions, mode, cache)) is { } smaller:
+                return smaller ? b : a;
+
+            case Variable x when assumptions.ValueOf(x) is { } value:
+                return value;
 
             // An inverse after its function: x for real x, or where the inverse is defined.
             case Tan(Atan(var a)):

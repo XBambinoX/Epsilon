@@ -132,12 +132,16 @@ public readonly struct VariableAssumption
 public sealed class Assumptions
 {
     /// <summary>The empty set of assumptions: nothing is known about any variable.</summary>
-    public static readonly Assumptions None = new(new Dictionary<string, VariableAssumption>());
+    public static readonly Assumptions None =
+        new(new Dictionary<string, VariableAssumption>(), ImmutableDictionary<Expr, KnownRange>.Empty);
 
     private readonly IReadOnlyDictionary<string, VariableAssumption> _byVariable;
 
-    private Assumptions(IReadOnlyDictionary<string, VariableAssumption> byVariable) =>
-        _byVariable = byVariable;
+    // What holds inside a branch of a Piecewise: for its condition x - y < 2, the range of x - y.
+    private readonly ImmutableDictionary<Expr, KnownRange> _ranges;
+
+    private Assumptions(IReadOnlyDictionary<string, VariableAssumption> byVariable, ImmutableDictionary<Expr, KnownRange> ranges) =>
+        (_byVariable, _ranges) = (byVariable, ranges);
 
     /// <summary>
     /// A copy of these assumptions that also assumes <paramref name="domain"/> and
@@ -167,7 +171,7 @@ public sealed class Assumptions
             [variable] = combined
         };
 
-        return new Assumptions(updated);
+        return new Assumptions(updated, _ranges);
     }
 
     // Every integer is rational and every natural number is an integer, so the wider
@@ -230,4 +234,55 @@ public sealed class Assumptions
     public bool IsReal(string variable) => Has(variable, NumberDomain.Real);
     /// <summary>Whether <paramref name="variable"/> is assumed an integer.</summary>
     public bool IsInteger(string variable) => Has(variable, NumberDomain.Integer);
+
+    // Conditions here are in the form Simplifier.NormalForm gives: no variables on the right.
+
+    // These assumptions and the condition; the same instance if it is decided already.
+    internal Assumptions Given(Condition condition)
+    {
+        if (Decide(condition) is not null)
+            return this;
+
+        Expr of = condition.Left;
+        KnownRange range = (_ranges.GetValueOrDefault(of) ?? RangeBySign(of)).And(condition.Comparison, condition.Right);
+        var given = new Assumptions(_byVariable, _ranges.SetItem(of, range));
+        return of is Variable v && range.Signing is var sign and not Signing.Unknown ? given.Assume(v.Name, signing: sign) : given;
+    }
+
+    internal bool? Decide(Condition condition) =>
+        _ranges.GetValueOrDefault(condition.Left)?.Decide(condition.Comparison, condition.Right) ??
+        RangeBySign(condition.Left).Decide(condition.Comparison, condition.Right);
+
+    // x > 0 for x != 0 where x >= 0 is known, x = 0 for x <= 0.
+    internal Condition Tightened(Condition condition)
+    {
+        var (of, comparison, value) = (condition.Left, condition.Comparison, condition.Right);
+        if (_ranges.GetValueOrDefault(of) is not { } range)
+            return condition;
+
+        Comparison? tight = Comparisons.Where(sign => comparison.Holds(sign) && sign switch
+        {
+            < 0 => range.Decide(Comparison.GreaterOrEqual, value),
+            0 => range.Decide(Comparison.NotEqual, value),
+            _ => range.Decide(Comparison.LessOrEqual, value),
+        } != true);
+        return tight is null || tight == comparison ? condition : new Condition(of, tight.Value, value);
+    }
+
+    // Whether the conditions of the branches around say how expr compares with 0.
+    internal bool Prove(Expr expr, Comparison comparison) =>
+        !_ranges.IsEmpty && Simplifier.NormalForm(expr, comparison) is { } condition &&
+        _ranges.GetValueOrDefault(condition.Left)?.Decide(condition.Comparison, condition.Right) == true;
+
+    // 2 for x in a branch with x = 2.
+    internal Expr? ValueOf(Variable variable) => _ranges.IsEmpty ? null : _ranges.GetValueOrDefault(variable)?.Value;
+
+    private KnownRange RangeBySign(Expr expr) =>
+        expr is Variable v && Has(v.Name, NumberDomain.Natural) ? KnownRange.Natural :
+        expr.IsProvablyPositive(this) ? KnownRange.Positive :
+        expr.IsProvablyNegative(this) ? KnownRange.Negative :
+        expr.IsProvablyNonNegative(this) ? KnownRange.NonNegative :
+        expr.IsProvablyNonPositive(this) ? KnownRange.NonPositive :
+        expr.IsProvablyNonZero(this) ? KnownRange.NonZero :
+        KnownRange.All;
 }
