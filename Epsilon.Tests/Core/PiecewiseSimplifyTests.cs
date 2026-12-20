@@ -129,6 +129,31 @@ public class PiecewiseSimplifyTests
     [InlineData("piecewise(1, x > 0 & x < 1 & y != 2, 2)", "piecewise(1, 0 < x < 1 & y != 2, 2)")]
     public void Conditions_on_min_max_and_both_sides_of_an_interval(string input, string expected) => InBothModes(input, expected);
 
+    // Generic lost the gap between the cases as soon as they were inside something that cancels.
+    [Theory]
+    [InlineData("0*piecewise(piecewise(2, x > 4), x > 0, x)", "piecewise(piecewise(0, x > 4), x > 0, 0)")]
+    [InlineData("0*sin(piecewise(x, x > 0, 1, x < -1))", "piecewise(0, x > 0, 0, x < -1)")]
+    [InlineData("0*max(y, piecewise(x, x > 0, 1, x < -1))", "piecewise(0, x > 0, 0, x < -1)")]
+    [InlineData("0*piecewise(1, piecewise(x, x > 3) > 4, x)", "piecewise(0, piecewise(x, x > 3) > 4, 0)")]
+    [InlineData("0/exp(piecewise(x, x > 0, 1, x < -1))", "piecewise(0, x > 0, 0, x < -1)")]
+    [InlineData("piecewise(x, x > 0, 1, x < -1) - piecewise(x, x > 0, 1, x < -1)", "piecewise(0, x > 0, 0, x < -1)")]
+    [InlineData("sin(piecewise(x, x > 0, 1, x < -1))^2 + cos(piecewise(x, x > 0, 1, x < -1))^2", "piecewise(1, x > 0, 1, x < -1)")]
+    [InlineData("2^piecewise(x, x > 0, 1, x < -1)*2^(-piecewise(x, x > 0, 1, x < -1))", "piecewise(1, x > 0, 1, x < -1)")]
+    [InlineData("exp(piecewise(x, x > 0, 1, x < -1))/exp(piecewise(x, x > 0, 1, x < -1))",
+        "exp(piecewise(x, x > 0, 1, x < -1)) / exp(piecewise(x, x > 0, 1, x < -1))")]
+    [InlineData("sign(piecewise(x, x > 0, 1, x < -1)^2 + 1)", "sign(piecewise(x, x > 0, 1, x < -1)^2 + 1)")]
+    [InlineData("sin(piecewise(x, x > 0, 1, x < -1)) - sin(piecewise(x, x > 0, 1, x < -1)) + piecewise(x, x > 0, 1, x < -1)",
+        "piecewise(x, x > 0, 1, x < -1)")]
+    public void Where_no_case_holds_there_is_no_value_after_cancelling(string input, string expected) => InBothModes(input, expected);
+
+    [Fact]
+    public void Generic_drops_what_a_case_needs_but_not_its_condition()
+    {
+        Assert.Equal("0", Simplified("0*piecewise(ln(x), x > 3, ln(y))"));
+        Assert.Equal("piecewise(0, x > 3, 0 * ln(y))", Simplified("0*piecewise(ln(x), x > 3, ln(y))", SimplifyMode.Strict));
+        Assert.Equal("piecewise(0, x > 3, 0, x < 1)", Simplified("0*piecewise(ln(y), x > 3, sqrt(y), x < 1)"));
+    }
+
     [Fact]
     public void Assumptions_decide_conditions()
     {
@@ -185,8 +210,6 @@ public class PiecewiseSimplifyTests
                 foreach (double y in new double[] { -2, 0, 1 })
                 {
                     double before = expr.Evaluate(("x", x), ("y", y)), after = simplified.Evaluate(("x", x), ("y", y));
-                    if (double.IsNaN(before) && mode == SimplifyMode.Generic)
-                        continue;
                     Assert.True(before.Equals(after) || Math.Abs(before - after) < 1e-9,
                         $"seed {seed}, x = {x}, y = {y}: {before}, then {after}\n{expr.Print()}\n{simplified.Print()}");
                 }

@@ -171,12 +171,14 @@ public static partial class Simplifier
     // both sides have a value at the same points, so nothing is lost in either mode.
     // With more cases the rest goes into each where that is shorter:
     // 2max(x, 0) * piecewise(1, x > 0, 0, x < 0) = piecewise(2x, x > 0, 0, x < 0).
+    // Of 0 * u only the conditions in u are left, however deep they are.
     private static Expr? WithCasesOutside(Expr expr, Context context)
     {
         if (expr is Piecewise)
             return null;
 
-        bool restricted = false, cases = expr is Add or Subtract;
+        bool isZero = expr is Multiply(Constant { Value.IsZero: true }, _) or Divide(Constant { Value.IsZero: true }, _);
+        bool restricted = false, cases = isZero || expr is Add or Subtract;
         foreach (Expr child in expr.Children)
         {
             restricted |= IsRestricted(child);
@@ -190,7 +192,7 @@ public static partial class Simplifier
             return new Piecewise([new PiecewiseBranch(value, conditions)]).Canonicalize();
         }
 
-        if (!cases || CasesOutside(expr, nested: false) is not { } outside)
+        if (!cases || CasesOutside(expr, nested: isZero) is not { } outside)
             return null;
 
         Expr simplified = Simplified(outside, context);

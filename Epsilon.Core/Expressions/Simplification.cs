@@ -147,11 +147,11 @@ public static partial class Simplifier
             : expr.IsProvablyPositive(assumptions);
 
     // For rules that drop u: 0 * u = 0, u/u = 1, sign(exp(u)) = 1. Like 0/0, a u that is undefined
-    // whatever the variables are (1/0, x/0, ln(0)) is never dropped; Strict mode also needs u
-    // provably defined: 0 * ln(x) keeps x > 0.
+    // whatever the variables are (1/0, x/0, ln(0)) is never dropped, nor is the condition of a
+    // Piecewise; Strict mode also needs u provably defined: 0 * ln(x) keeps x > 0.
     internal static bool DefinedForDomain(Expr expr, Assumptions assumptions, SimplifyMode mode) =>
         ScanConstantParts(expr) is not null &&
-        (mode == SimplifyMode.Generic || DomainConditions(expr, assumptions).Count == 0);
+        DomainConditions(expr, assumptions, mode).Count == 0;
 
     // Whether expr has variables, or null when a part of it is undefined whatever they are: a
     // part without variables that has no value (1/0, ln(0), 0^(-1/2)), or x/0. With real, sqrt(-3)
@@ -203,21 +203,29 @@ public static partial class Simplifier
 
     // What expr needs to have a real value, besides what the assumptions prove: y != 0 for x/y,
     // x > 0 for ln(x), cos(x) != 0 for tan(x). A part these don't describe, like asin(x), needs
-    // itself defined. Parts without variables were checked by ScanConstantParts.
-    private static HashSet<(DomainKind Kind, Expr Of)> DomainConditions(Expr expr, Assumptions assumptions)
+    // itself defined. Parts without variables were checked by ScanConstantParts. Generic mode
+    // keeps only what a Piecewise needs: that one of its cases holds.
+    private static IReadOnlySet<(DomainKind Kind, Expr Of)> DomainConditions(Expr expr, Assumptions assumptions, SimplifyMode mode)
     {
+        if (mode == SimplifyMode.Generic && !HasCases(expr))
+            return NoDomainConditions;
+
         var conditions = new HashSet<(DomainKind, Expr)>();
-        AddDomainConditions(expr, assumptions, conditions);
+        AddDomainConditions(expr, assumptions, mode, conditions);
         return conditions;
     }
 
-    private static void AddDomainConditions(Expr expr, Assumptions assumptions, HashSet<(DomainKind, Expr)> conditions)
+    private static readonly IReadOnlySet<(DomainKind, Expr)> NoDomainConditions = new HashSet<(DomainKind, Expr)>();
+
+    private static void AddDomainConditions(Expr expr, Assumptions assumptions, SimplifyMode mode, HashSet<(DomainKind, Expr)> conditions)
     {
         if (!HasVariables(expr))
             return;
 
         switch (expr)
         {
+            case not Piecewise when mode == SimplifyMode.Generic:
+                break;
             case Variable or Add or Subtract or Multiply or Negate or Exp or Sin or Cos or Atan or Sinh or Cosh or Tanh
                 or Asinh or Sech or Abs or Sign or Floor or Ceiling or Round or Min or Max:
                 break;
@@ -255,7 +263,7 @@ public static partial class Simplifier
                 break;
             // What a branch needs, it needs only where it is taken.
             case Piecewise(_, var otherwise):
-                if (otherwise is null || expr.Children.Any(child => DomainConditions(child, assumptions).Count > 0))
+                if (otherwise is null || expr.Children.Any(child => DomainConditions(child, assumptions, mode).Count > 0))
                     conditions.Add((DomainKind.Defined, expr));
                 return;
             default:
@@ -264,7 +272,7 @@ public static partial class Simplifier
         }
 
         foreach (Expr child in expr.Children)
-            AddDomainConditions(child, assumptions, conditions);
+            AddDomainConditions(child, assumptions, mode, conditions);
     }
 
     // u != 0 as conditions on its factors: x^2 * y != 0 is x != 0 and y != 0, the same as 1/x needs.
@@ -294,21 +302,21 @@ public static partial class Simplifier
     }
 
     // u > 0 also gives u != 0 and u >= 0, and the two together give it.
-    private static bool IsImplied((DomainKind Kind, Expr Of) condition, HashSet<(DomainKind, Expr)> known) =>
+    private static bool IsImplied((DomainKind Kind, Expr Of) condition, IReadOnlySet<(DomainKind, Expr)> known) =>
         known.Contains(condition) ||
         condition.Kind is DomainKind.NonZero or DomainKind.NonNegative && known.Contains((DomainKind.Positive, condition.Of)) ||
         condition.Kind is DomainKind.Positive && known.Contains((DomainKind.NonZero, condition.Of)) &&
             known.Contains((DomainKind.NonNegative, condition.Of));
 
-    // Whether what the parts need in Strict mode is still needed after a rewrite:
+    // Whether what the parts need is still needed after a rewrite: in Strict mode
     // (y sqrt(x) + y)/(sqrt(x) + 1) = y only where x >= 0.
     private static bool KeepsDomain(Expr[] parts, Expr after, Assumptions assumptions, SimplifyMode mode)
     {
-        if (mode == SimplifyMode.Generic)
+        if (mode == SimplifyMode.Generic && !Array.Exists(parts, HasCases))
             return true;
 
-        var domain = DomainConditions(after, assumptions);
-        return parts.All(part => DomainConditions(part, assumptions).All(condition => IsImplied(condition, domain)));
+        var domain = DomainConditions(after, assumptions, mode);
+        return parts.All(part => DomainConditions(part, assumptions, mode).All(condition => IsImplied(condition, domain)));
     }
 
     private static Expr? ShorterSurd(Expr expr) =>
@@ -1108,13 +1116,13 @@ public static partial class Simplifier
     // Returns true only when both sides are defined at exactly the same points.
     private static bool CanMergeExponents(Expr baseExpr, Expr e1, Expr e2, Assumptions assumptions, SimplifyMode mode)
     {
-        // Generic mode: x^p * x^q = x^(p+q) holds wherever the left side is defined.
-        if (mode == SimplifyMode.Generic)
-            return true;
-
         // b^2 * b^-2 = 1 drops b.
         if (e1 is Constant { Value: var k } && e2 is Constant { Value: var l } && (k + l).IsZero && !DefinedForDomain(baseExpr, assumptions, mode))
             return false;
+
+        // Generic mode: x^p * x^q = x^(p+q) holds wherever the left side is defined.
+        if (mode == SimplifyMode.Generic)
+            return true;
 
         // Every real power of a positive base is defined.
         if (baseExpr.IsProvablyPositive(assumptions))
@@ -1610,10 +1618,7 @@ public static partial class Simplifier
         {
             if (ScanConstantParts(term) is not null)
             {
-                if (mode == SimplifyMode.Generic)
-                    continue;
-
-                var needed = DomainConditions(term, assumptions);
+                var needed = DomainConditions(term, assumptions, mode);
                 if (needed.Count == 0)
                     continue;
 
@@ -1621,7 +1626,7 @@ public static partial class Simplifier
                 {
                     domain = [];
                     foreach (var (_, other) in terms)
-                        AddDomainConditions(other, assumptions, domain);
+                        AddDomainConditions(other, assumptions, mode, domain);
                 }
 
                 if (needed.All(condition => IsImplied(condition, domain)))
@@ -2608,20 +2613,20 @@ public static partial class Simplifier
     // u/u = 1 drops u, so in Strict mode a u like 1 + sqrt(x) stays, unless the factors that don't
     // cancel need the same: sqrt(x) u/u = sqrt(x).
     private static void KeepUndefinedFactors(
-        List<Expr> cancellable, Dictionary<Expr, Rational> top, Dictionary<Expr, Rational> bottom, Assumptions assumptions)
+        List<Expr> cancellable, Dictionary<Expr, Rational> top, Dictionary<Expr, Rational> bottom, Assumptions assumptions, SimplifyMode mode)
     {
-        List<Expr> dropped = cancellable.FindAll(u => top[u] == bottom[u] && DomainConditions(u, assumptions).Count > 0);
+        List<Expr> dropped = cancellable.FindAll(u => top[u] == bottom[u] && DomainConditions(u, assumptions, mode).Count > 0);
         if (dropped.Count == 0)
             return;
 
         var domain = new HashSet<(DomainKind, Expr)>();
         foreach (var (u, exponent) in top.Concat(bottom.Select(b => KeyValuePair.Create(b.Key, -b.Value))))
             if (!dropped.Contains(u))
-                AddDomainConditions(new Power(u, new Constant(exponent)), assumptions, domain);
+                AddDomainConditions(new Power(u, new Constant(exponent)), assumptions, mode, domain);
 
         foreach (Expr u in dropped)
         {
-            var needed = DomainConditions(u, assumptions);
+            var needed = DomainConditions(u, assumptions, mode);
             if (needed.All(condition => IsImplied(condition, domain)))
                 continue;
             cancellable.Remove(u);
@@ -2650,8 +2655,7 @@ public static partial class Simplifier
                 CanCancelPowers(baseExpr, numFactors[baseExpr].IsInteger && denExponent.IsInteger, assumptions, mode) &&
                 (numFactors[baseExpr] != denExponent || ScanConstantParts(baseExpr) is not null)) // not ln(0)/ln(0)
                 cancellable.Add(baseExpr);
-        if (mode == SimplifyMode.Strict)
-            KeepUndefinedFactors(cancellable, numFactors, denFactors, assumptions);
+        KeepUndefinedFactors(cancellable, numFactors, denFactors, assumptions, mode);
 
         if (cancellable.Count == 0)
             return false; // nothing safe to cancel - leave the whole node alone
