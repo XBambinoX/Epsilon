@@ -48,7 +48,7 @@ public sealed record Condition
     public Expr Right { get; }
 
     /// <summary>The condition as text: <c>a != 0</c>, <c>E / m &gt;= 0</c>.</summary>
-    public string Print() => $"{Left.Print()} {Symbol(Comparison)} {Right.Print()}";
+    public string Print() => $"{Left.Print()} {Comparison.Symbol()} {Right.Print()}";
 
     /// <summary>The condition in LaTeX: <c>a \neq 0</c>.</summary>
     public string ToLatex() => $"{Left.ToLatex()} {LatexSymbol(Comparison)} {Right.ToLatex()}";
@@ -77,18 +77,16 @@ public sealed record Condition
     }
 
     private bool? Holds(double left, double right) =>
-        double.IsNaN(left) || double.IsNaN(right) ? null : Comparison switch
-        {
-            Comparison.Equal => left == right,
-            Comparison.NotEqual => left != right,
-            Comparison.Less => left < right,
-            Comparison.LessOrEqual => left <= right,
-            Comparison.Greater => left > right,
-            _ => left >= right,
-        };
+        double.IsNaN(left) || double.IsNaN(right) ? null : Comparison.Holds(left.CompareTo(right));
+
+    // Holds exactly where this one fails: x >= 1 for x < 1.
+    internal Condition Opposite() => new(Left, Comparison.Opposite(), Right);
+
+    // The same with the sides swapped: 1 > x for x < 1.
+    internal Condition Reversed() => new(Right, Comparison.Reversed(), Left);
 
     internal static string Text(IReadOnlyList<Condition> conditions, Func<Expr, string> print) =>
-        Joined(conditions, print, Symbol, " & ");
+        Joined(conditions, print, Comparisons.Symbol, " & ");
 
     internal static string Latex(IReadOnlyList<Condition> conditions, Func<Expr, string> print) =>
         Joined(conditions, print, LatexSymbol, " \\text{ and } ");
@@ -111,25 +109,8 @@ public sealed record Condition
     }
 
     internal bool Continues(Condition previous) =>
-        Comparison != Comparison.NotEqual && Way(Comparison) == Way(previous.Comparison) && Left.Equals(previous.Right);
-
-    private static int Way(Comparison comparison) => comparison switch
-    {
-        Comparison.Less or Comparison.LessOrEqual => -1,
-        Comparison.Greater or Comparison.GreaterOrEqual => 1,
-        Comparison.Equal => 0,
-        _ => 2,
-    };
-
-    private static string Symbol(Comparison comparison) => comparison switch
-    {
-        Comparison.Equal => "=",
-        Comparison.NotEqual => "!=",
-        Comparison.Less => "<",
-        Comparison.LessOrEqual => "<=",
-        Comparison.Greater => ">",
-        _ => ">=",
-    };
+        Comparison != Comparison.NotEqual && previous.Comparison != Comparison.NotEqual &&
+        Comparison.Way() == previous.Comparison.Way() && Left.Equals(previous.Right);
 
     private static string LatexSymbol(Comparison comparison) => comparison switch
     {
@@ -144,6 +125,24 @@ public sealed record Condition
 
 internal static class Comparisons
 {
+    public static string Symbol(this Comparison comparison) => comparison switch
+    {
+        Comparison.Equal => "=",
+        Comparison.NotEqual => "!=",
+        Comparison.Less => "<",
+        Comparison.LessOrEqual => "<=",
+        Comparison.Greater => ">",
+        _ => ">=",
+    };
+
+    // -1 for < and <=, 1 for > and >=.
+    public static int Way(this Comparison comparison) => comparison switch
+    {
+        Comparison.Less or Comparison.LessOrEqual => -1,
+        Comparison.Greater or Comparison.GreaterOrEqual => 1,
+        _ => 0,
+    };
+
     // Whether the comparison holds for sides whose difference has this sign.
     public static bool Holds(this Comparison comparison, int sign) => comparison switch
     {

@@ -19,8 +19,8 @@ public static partial class Simplifier
         Floor(Constant c) => c.Value.Floor(),
         Ceiling(Constant c) => c.Value.Ceiling(),
         Round(Constant c) => c.Value.Round(),
-        Min(var a, var b) => IsAtMost(a, b, context) is { } smaller ? smaller ? a : b : null,
-        Max(var a, var b) => IsAtMost(a, b, context) is { } smaller ? smaller ? b : a : null,
+        Min(var a, var b) => Decide(a <= b, context) is { } smaller ? smaller ? a : b : null,
+        Max(var a, var b) => Decide(a <= b, context) is { } smaller ? smaller ? b : a : null,
         Variable x => context.Assumptions.ValueOf(x),
         // sin(pi/6) = 1/2, asin(1/2) = pi/6 and similar.
         UnaryExpr f => ExactValues.Of(f) ?? ArgumentOfInverse(f, context.Mode) ?? WithPositiveArgument(f),

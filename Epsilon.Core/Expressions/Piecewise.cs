@@ -62,37 +62,36 @@ public sealed class Piecewise : Expr
     /// <summary>The value where no branch holds, or null if the expression is undefined there.</summary>
     public Expr? Otherwise { get; }
 
-    /// <inheritdoc/>
-    public override double Evaluate(IReadOnlyDictionary<string, double> bindings)
+    // Of all branches, then Otherwise.
+    internal IEnumerable<Expr> Values
     {
-        foreach (PiecewiseBranch branch in Branches)
+        get
         {
-            if (branch.Holds(condition => condition.Holds(bindings)) is not { } holds)
-                return double.NaN;
-            if (holds)
-                return branch.Value.Evaluate(bindings);
+            IEnumerable<Expr> values = Branches.Select(branch => branch.Value);
+            return Otherwise is null ? values : values.Append(Otherwise);
         }
-
-        return Otherwise?.Evaluate(bindings) ?? double.NaN;
     }
 
     /// <inheritdoc/>
-    public override ComplexNumber EvaluateComplex(IReadOnlyDictionary<string, ComplexNumber> bindings)
+    public override double Evaluate(IReadOnlyDictionary<string, double> bindings) =>
+        Taken(condition => condition.Holds(bindings))?.Evaluate(bindings) ?? double.NaN;
+
+    /// <inheritdoc/>
+    public override ComplexNumber EvaluateComplex(IReadOnlyDictionary<string, ComplexNumber> bindings) =>
+        Taken(condition => condition.Holds(bindings))?.EvaluateComplex(bindings) ?? new ComplexNumber(double.NaN, double.NaN);
+
+    // The value that counts, or null where there is none.
+    private Expr? Taken(Func<Condition, bool?> holds)
     {
         foreach (PiecewiseBranch branch in Branches)
-        {
-            if (branch.Holds(condition => condition.Holds(bindings)) is not { } holds)
-                return new ComplexNumber(double.NaN, double.NaN);
-            if (holds)
-                return branch.Value.EvaluateComplex(bindings);
-        }
+            if (branch.Holds(holds) is var taken and not false)
+                return taken is null ? null : branch.Value;
 
-        return Otherwise?.EvaluateComplex(bindings) ?? new ComplexNumber(double.NaN, double.NaN);
+        return Otherwise;
     }
 
     /// <inheritdoc/>
-    protected override Expr DifferentiateCore(string variable) =>
-        PiecewiseDerivative.Of(this, variable, child => DerivativeOf(child, variable));
+    protected override Expr DifferentiateCore(string variable) => PiecewiseDerivative.Of(this, variable);
 
     // Branch by branch the value and both sides of each condition, then Otherwise.
     /// <inheritdoc/>

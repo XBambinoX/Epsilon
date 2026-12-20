@@ -42,7 +42,7 @@ public static partial class Simplifier
 
             branches.Add(open);
             reached = open.Needed is [{ Normal: { } only }]
-                ? Given(open.Before, new Condition(only.Left, only.Comparison.Opposite(), only.Right))
+                ? Given(open.Before, only.Opposite())
                 : open.Before;
         }
 
@@ -144,25 +144,18 @@ public static partial class Simplifier
         var chained = new List<Condition>();
         foreach (Condition condition in conditions)
         {
-            int at = chained.FindIndex(other => other.Left.Equals(condition.Left) && Way(other) * Way(condition) < 0);
+            int at = chained.FindIndex(other => other.Left.Equals(condition.Left) && other.Comparison.Way() * condition.Comparison.Way() < 0);
             if (at < 0)
             {
                 chained.Add(condition);
                 continue;
             }
 
-            var (lower, upper) = Way(condition) > 0 ? (condition, chained[at]) : (chained[at], condition);
-            chained[at] = new Condition(lower.Right, lower.Comparison.Reversed(), lower.Left);
+            var (lower, upper) = condition.Comparison.Way() > 0 ? (condition, chained[at]) : (chained[at], condition);
+            chained[at] = lower.Reversed();
             chained.Insert(at + 1, upper);
         }
         return chained;
-
-        static int Way(Condition condition) => condition.Comparison switch
-        {
-            Comparison.Less or Comparison.LessOrEqual => -1,
-            Comparison.Greater or Comparison.GreaterOrEqual => 1,
-            _ => 0,
-        };
     }
 
     private static bool IsRestricted(Expr expr) => expr is Piecewise { Branches.Length: 1, Otherwise: null };
@@ -256,8 +249,11 @@ public static partial class Simplifier
         var (value, conditions) = piecewise.Branches[0];
         return new Piecewise([new PiecewiseBranch(
             Simplified(value, context),
-            [.. conditions.Select(c => new Condition(Simplified(c.Left, context), c.Comparison, Simplified(c.Right, context)))])]);
+            [.. conditions.Select(condition => Simplified(condition, context))])]);
     }
+
+    private static Condition Simplified(Condition condition, Context context) =>
+        new(Simplified(condition.Left, context), condition.Comparison, Simplified(condition.Right, context));
 
     // The conditions of a branch, without those that outer or the others imply: x > 1 for
     // x > 0 & x > 1. Null if they can't all hold.
@@ -272,15 +268,10 @@ public static partial class Simplifier
 
             foreach (Condition condition in conditions)
             {
-                var simplified = new Condition(Simplified(condition.Left, inside), condition.Comparison, Simplified(condition.Right, inside));
-                Expr difference = Simplified(new Subtract(simplified.Left, simplified.Right), inside);
-                Condition? normal = NormalForm(difference, condition.Comparison);
+                Condition simplified = Simplified(condition, inside);
+                var (difference, normal) = Compared(simplified, inside);
                 while (WithoutMinOrMax(normal, inside) is { } shorter)
-                {
-                    simplified = new Condition(shorter, normal!.Comparison, normal.Right);
-                    difference = Simplified(new Subtract(shorter, normal.Right), inside);
-                    normal = NormalForm(difference, normal.Comparison);
-                }
+                    (simplified, (difference, normal)) = (shorter, Compared(shorter, inside));
 
                 bool? holds = Decide(simplified, difference, normal, inside);
                 if (holds == false)
@@ -306,7 +297,7 @@ public static partial class Simplifier
     }
 
     // min(x, 1) compares with 0 as x does, and max(x, 0) > 0 is x > 0.
-    private static Expr? WithoutMinOrMax(Condition? normal, Context context)
+    private static Condition? WithoutMinOrMax(Condition? normal, Context context)
     {
         if (normal?.Left is not (Min or Max) || !IsDefined(normal.Left, context))
             return null;
@@ -319,13 +310,10 @@ public static partial class Simplifier
             _ => Comparison.Less,
         };
         var (a, b) = (normal.Left.Children[0], normal.Left.Children[1]);
-        return IsBeyond(b) ? a : IsBeyond(a) ? b : null;
+        return IsBeyond(b) ? Of(a) : IsBeyond(a) ? Of(b) : null;
 
-        bool IsBeyond(Expr side)
-        {
-            Expr difference = Simplified(new Subtract(side, normal.Right), context);
-            return Decide(new Condition(side, beyond, normal.Right), difference, NormalForm(difference, beyond), context) == true;
-        }
+        bool IsBeyond(Expr side) => Decide(new Condition(side, beyond, normal.Right), context) == true;
+        Condition Of(Expr side) => new(side, normal.Comparison, normal.Right);
     }
 
     private static bool DropImpliedByLater(List<BranchCondition> conditions, Context outer)
@@ -372,19 +360,26 @@ public static partial class Simplifier
              IsDefined(condition.Shown, new Context(first.Inside.Assumptions, SimplifyMode.Strict)));
     }
 
+    // The difference of the sides, and the condition in normal form.
+    private static (Expr Difference, Condition? Normal) Compared(Condition condition, Context context)
+    {
+        Expr difference = Simplified(new Subtract(condition.Left, condition.Right), context);
+        return (difference, NormalForm(difference, condition.Comparison));
+    }
+
     // null where it isn't known, or where a side may have no value.
+    private static bool? Decide(Condition condition, Context context)
+    {
+        var (difference, normal) = Compared(condition, context);
+        return Decide(condition, difference, normal, context);
+    }
+
     private static bool? Decide(Condition condition, Expr difference, Condition? normal, Context context)
     {
         bool? holds = normal is null
             ? SignOfNumber(difference) is { } sign ? condition.Comparison.Holds(sign) : null
             : context.Assumptions.Decide(normal);
         return holds is not null && IsDefined(condition, context) ? holds : null;
-    }
-
-    private static bool? IsAtMost(Expr a, Expr b, Context context)
-    {
-        Expr difference = Simplified(new Subtract(a, b), context);
-        return Decide(new Condition(a, Comparison.LessOrEqual, b), difference, NormalForm(difference, Comparison.LessOrEqual), context);
     }
 
     // Whether the sides have values, so that the condition can be decided or dropped.
@@ -466,7 +461,7 @@ public static partial class Simplifier
         if (NodeCount(split.Left) + NodeCount(split.Right) >= NodeCount(typed.Left) + NodeCount(typed.Right))
             return typed;
 
-        return typed.Left.HasVariables() ? split : new Condition(split.Right, split.Comparison.Reversed(), split.Left);
+        return typed.Left.HasVariables() ? split : split.Reversed();
     }
 
     // x < y for x - y < 0.

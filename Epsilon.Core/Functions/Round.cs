@@ -18,8 +18,7 @@ public sealed class Round(Expr argument) : UnaryExpr(argument)
             "Use Evaluate for real values.");
 
     /// <inheritdoc/>
-    protected override Expr DifferentiateCore(string variable) =>
-        PiecewiseDerivative.Of(this, variable, child => DerivativeOf(child, variable));
+    protected override Expr DifferentiateCore(string variable) => PiecewiseDerivative.Of(this, variable);
 
     /// <inheritdoc/>
     protected override Expr WithArgument(Expr argument) => new Round(argument);

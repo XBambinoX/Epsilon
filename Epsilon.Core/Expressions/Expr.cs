@@ -154,7 +154,7 @@ public abstract class Expr : IEquatable<Expr>
     /// <see cref="DifferentiateCore"/>. <see cref="Differentiate(string)"/> simplifies the
     /// whole result once at the end.
     /// </summary>
-    protected static Expr DerivativeOf(Expr child, string variable) => child.RawDerivative(variable);
+    protected internal static Expr DerivativeOf(Expr child, string variable) => child.RawDerivative(variable);
 
     /// <summary>
     /// The derivative with respect to the expression's only variable; 0 for an expression without variables.

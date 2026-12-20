@@ -59,8 +59,7 @@ public static class AssumptionAnalysis
     }
 
     private static bool AllValues(Piecewise piecewise, Assumptions assumptions, Func<Expr, Assumptions, bool> holds) =>
-        piecewise.Branches.All(branch => holds(branch.Value, assumptions)) &&
-        (piecewise.Otherwise is null || holds(piecewise.Otherwise, assumptions));
+        piecewise.Values.All(value => holds(value, assumptions));
 
     /// <summary>Whether the assumptions prove <paramref name="expr"/> ≠ 0 everywhere it is defined. False means "not proven", not "zero".</summary>
     public static bool IsProvablyNonZero(this Expr expr, Assumptions assumptions) => expr switch
@@ -68,16 +67,9 @@ public static class AssumptionAnalysis
         _ when assumptions.Prove(expr, Comparison.NotEqual) => true,
         Constant c => !c.Value.IsZero,
         Variable v => assumptions.IsNonZero(v.Name),
-        Pi => true,
-        EulerNumber => true,
-        Exp(_) => true,
-        Negate(var a) => a.IsProvablyNonZero(assumptions),
-        Abs(var a) => a.IsProvablyNonZero(assumptions),
-        Multiply(var l, var r) => l.IsProvablyNonZero(assumptions) && r.IsProvablyNonZero(assumptions),
-        Divide(var n, var d) => n.IsProvablyNonZero(assumptions) && d.IsProvablyNonZero(assumptions),
-        Power(var b, _) => b.IsProvablyNonZero(assumptions),
-        Sqrt(var a) => a.IsProvablyNonZero(assumptions),
-        NthRoot(var a, _) => a.IsProvablyNonZero(assumptions),
+        Pi or EulerNumber or Exp => true,
+        Multiply or Divide => expr.Children[0].IsProvablyNonZero(assumptions) && expr.Children[1].IsProvablyNonZero(assumptions),
+        Negate or Abs or Power or Sqrt or NthRoot => expr.Children[0].IsProvablyNonZero(assumptions),
         Piecewise p => AllValues(p, assumptions, IsProvablyNonZero),
         _ => expr.IsProvablyPositive(assumptions) || expr.IsProvablyNegative(assumptions)
     };
@@ -88,11 +80,7 @@ public static class AssumptionAnalysis
         _ when assumptions.Prove(expr, Comparison.Greater) => true,
         Constant c => c.Value.Sign > 0,
         Variable v => assumptions.IsPositive(v.Name),
-        Pi => true,
-        EulerNumber => true,
-        Exp(_) => true,
-        Cosh(_) => true,
-        Sech(_) => true,
+        Pi or EulerNumber or Exp or Cosh or Sech => true,
         Negate(var a) => a.IsProvablyNegative(assumptions),
         Abs(var a) => a.IsProvablyNonZero(assumptions),
         Add or Subtract => AllTerms(expr, assumptions, above: true, orZero: false),
@@ -101,7 +89,6 @@ public static class AssumptionAnalysis
             (n.IsProvablyPositive(assumptions) && d.IsProvablyPositive(assumptions)) ||
             (n.IsProvablyNegative(assumptions) && d.IsProvablyNegative(assumptions)),
         Power(var b, Constant e) when IsEvenInteger(e.Value) => b.IsProvablyNonZero(assumptions),
-        Power(var b, Constant e) when IsOddInteger(e.Value) => b.IsProvablyPositive(assumptions),
         Power(var b, _) => b.IsProvablyPositive(assumptions),
         Sqrt(var a) => a.IsProvablyPositive(assumptions),
         NthRoot(var a, Constant n) when IsOddInteger(n.Value) => a.IsProvablyPositive(assumptions),
@@ -115,20 +102,15 @@ public static class AssumptionAnalysis
         _ when assumptions.Prove(expr, Comparison.GreaterOrEqual) => true,
         Constant c => c.Value.Sign >= 0,
         Variable v => assumptions.IsNonNegative(v.Name),
-        Pi => true,
-        EulerNumber => true,
-        Exp(_) => true,
+        Pi or EulerNumber or Exp or Abs or Sqrt => true,
         Negate(var a) => a.IsProvablyNonPositive(assumptions),
-        Abs(_) => true,
         Add or Subtract => AllTerms(expr, assumptions, above: true, orZero: true),
         Multiply => AllFactors(expr, assumptions, above: true, orZero: true),
         Divide(var n, var d) =>
             (n.IsProvablyNonNegative(assumptions) && d.IsProvablyPositive(assumptions)) ||
             (n.IsProvablyNonPositive(assumptions) && d.IsProvablyNegative(assumptions)),
         Power(_, Constant e) when IsEvenInteger(e.Value) => true,
-        Power(var b, Constant e) when IsOddInteger(e.Value) => b.IsProvablyNonNegative(assumptions),
         Power(var b, _) => b.IsProvablyNonNegative(assumptions),
-        Sqrt(_) => true,
         NthRoot(_, Constant n) when IsEvenInteger(n.Value) => true,
         NthRoot(var a, _) => a.IsProvablyNonNegative(assumptions),
         Piecewise p => AllValues(p, assumptions, IsProvablyNonNegative),
