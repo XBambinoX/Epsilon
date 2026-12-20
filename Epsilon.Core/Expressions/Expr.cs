@@ -45,7 +45,8 @@ public abstract class Expr : IEquatable<Expr>
     /// </summary>
     /// <remarks>
     /// Like Evaluate, compiling doesn't simplify: simplify first, then compile. A subexpression
-    /// that occurs more than once is computed once. The delegate is safe to call from many threads.
+    /// that occurs more than once is computed once; of a <see cref="Piecewise"/>, only the branch
+    /// taken is computed. The delegate is safe to call from many threads.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The expression has two or more variables, or contains the imaginary unit.
