@@ -1,3 +1,5 @@
+<div align="center">
+
 ![Epsilon](https://raw.githubusercontent.com/XBambinoX/Epsilon/main/assets/icon.png)
 
 # Epsilon
@@ -6,6 +8,8 @@
 [![CI](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml/badge.svg)](https://github.com/XBambinoX/Epsilon/actions/workflows/ci.yml)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/XBambinoX/Epsilon/blob/main/LICENSE.txt)
+
+</div>
 
 **Symbolic math for .NET.** Parse formulas, simplify them exactly, differentiate and factor
 polynomials — with no dependencies beyond the .NET base library.
