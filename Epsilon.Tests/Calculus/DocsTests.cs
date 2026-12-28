@@ -170,7 +170,6 @@ public class CalculusReadmeExamplesTests
         Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
         Assert.Equal("10/3", ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2).Print());
         Assert.Equal("piecewise(x^3 / 3, x < 1, 3x - 8/3)", Integral("piecewise(x^2, x < 1, 3)"));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Limit("x", 0));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3));
         Assert.Equal("abs(x)", Integral("sign(x)"));
         Assert.NotNull(ExprParser.Parse("max(x, 0)").Integrate("x"));
@@ -1110,6 +1109,18 @@ public class CalculusLimitsDocTests
     }
 
     [Fact]
+    public void Functions_given_by_cases()
+    {
+        var steps = ExprParser.Parse("piecewise(x^2, x < 1, 3)");
+
+        Assert.Equal("0", steps.Limit("x", 0).Print());
+        Assert.Equal("1", steps.Limit("x", 1, LimitDirection.Left).Print());
+        Assert.Equal("3", steps.Limit("x", 1, LimitDirection.Right).Print());
+        Assert.Equal("1", ExprParser.Parse("piecewise(sin(x)/x, x != 0, 7)").Limit("x", 0).Print());
+        Assert.Equal("piecewise(2, n > 0, 4)", ExprParser.Parse("piecewise(x, n > 0, x^2)").Limit("x", 2).Print());
+    }
+
+    [Fact]
     public void The_result()
     {
         Limit limit = ExprParser.Parse("(1 + 1/x)^x").Limit("x", double.PositiveInfinity);
@@ -1150,6 +1161,7 @@ public class CalculusLimitsDocTests
     [InlineData("x/(2 + sin(x))")]
     [InlineData("2^x - 3^x")]
     [InlineData("x^pi - x^2")]
+    [InlineData("piecewise(1, sin(x) > 0, 0)")]
     [InlineData("exp((i - 1)*x)")]
     [InlineData("x^a")]
     public void What_isnt_found(string expr) =>
@@ -1255,7 +1267,6 @@ public class CalculusLimitationsDocTests
     {
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("x/(2 + sin(x))").Limit("x", double.PositiveInfinity));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("sin(1/x)").Limit("x", 0));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Limit("x", 0));
 
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("2^x - 3^x").Limit("x", double.PositiveInfinity));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("x^pi - x^2").Limit("x", double.PositiveInfinity));

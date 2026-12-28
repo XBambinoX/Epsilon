@@ -137,8 +137,6 @@ is updated with it. The expressions have
 - **Rates of growth at an irrational ratio in one sum**: `2^x - 3^x` and `x^pi - x^2` at inf
   throw `NotSupportedException`. In one product or under one logarithm they are found:
   2^x/3^x at inf is 0, and (2^x + 3^x)^(1/x) is 3.
-- **Limits of piecewise expressions aren't found yet**, as the case that holds next to the point
-  isn't chosen: `piecewise(x^2, x < 1, 3)` at 0 throws `NotSupportedException`.
 - **Real expressions only**: `exp((i - 1)*x)` at inf, which is 0, throws.
 - **A coefficient with a symbol is taken as other than 0**, as in series, and with symbols the
   side an expression isn't real on isn't left out: `sqrt(x - a)` at x = a throws, though from

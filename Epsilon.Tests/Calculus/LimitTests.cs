@@ -230,11 +230,54 @@ public class LimitTests
     }
 
     [Theory]
-    [InlineData("piecewise(x^2, x < 1, 3)", 1)]
-    [InlineData("piecewise(x^2, x < 1, 3)", 0)]
-    [InlineData("exp(-x)*piecewise(x, x > 0, 1)", Inf)]
-    public void Cases_arent_chosen_yet(string expr, double point) =>
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse(expr).Limit("x", point, LimitDirection.Left));
+    [InlineData("piecewise(x^2, x < 1, 3)", "0", "0")]
+    [InlineData("piecewise(x^2, x < 1, 2*x - 1)", "1", "1")]
+    [InlineData("piecewise(sin(x)/x, x != 0, 7)", "0", "1")]
+    [InlineData("piecewise(5, x = 1, x)", "1", "1")]
+    [InlineData("piecewise(0, x != floor(x))", "3", "0")]
+    [InlineData("exp(piecewise(x, x < 1, 1))", "1", "e")]
+    [InlineData("piecewise(piecewise(1, x < 1/2, 2), x < 3/4, 3)", "5/8", "2")]
+    [InlineData("piecewise(1, x < piecewise(1, x < 5, 3), 2)", "2", "2")]
+    public void The_case_next_to_the_point(string expr, string point, string limit) => Assert.Equal(limit, At(expr, point));
+
+    [Theory]
+    [InlineData("piecewise(x^2, x < 1, 3)", "1", "1", "3")]
+    [InlineData("piecewise(1, sin(x) > 0, 0)", "pi", "1", "0")]
+    [InlineData("piecewise(x, abs(x) = x, 3)", "0", "3", "0")]
+    [InlineData("piecewise(ln(1 - x), x < 1, 1/(x - 1))", "1", "-inf", "inf")]
+    public void Where_two_cases_meet(string expr, string point, string left, string right)
+    {
+        Assert.Equal(left, At(expr, point, LimitDirection.Left));
+        Assert.Equal(right, At(expr, point, LimitDirection.Right));
+        Assert.EndsWith($" doesn't exist: {left} from the left, {right} from the right.",
+            Assert.Throws<InvalidOperationException>(() => At(expr, point)).Message);
+    }
+
+    [Theory]
+    [InlineData("piecewise(x^2, x < 1, 1/x)", Inf, "0")]
+    [InlineData("piecewise(x^2, x < 1, 1/x)", -Inf, "inf")]
+    [InlineData("exp(-x)*piecewise(x, x > 0, 1)", Inf, "0")]
+    [InlineData("piecewise(1, exp(x) > x^100, 0)", Inf, "1")]
+    [InlineData("piecewise(sin(x), x > 0, 0)/x", Inf, "0")]
+    public void The_case_for_large_x(string expr, double point, string limit) => Assert.Equal(limit, At(expr, point));
+
+    [Fact]
+    public void Cases_that_change_endlessly() =>
+        Assert.Equal("The limit of piecewise(1, sin(x) > 0, 0) as x -> inf isn't found: a part of it oscillates there.",
+            Assert.Throws<NotSupportedException>(() => At("piecewise(1, sin(x) > 0, 0)", Inf)).Message);
+
+    [Fact]
+    public void A_side_without_a_case_is_left_out()
+    {
+        Assert.Equal("0", At("piecewise(a*x, x > 0)", 0));
+        Assert.Equal("5", At("piecewise(1, ln(x) > 2 & x > 0, 5)", 0, LimitDirection.Left));
+        Assert.Equal("The limit of piecewise(x, x > 0) at x = 0 from the left doesn't exist: piecewise(x, x > 0) isn't defined there.",
+            Assert.Throws<InvalidOperationException>(() => At("piecewise(x, x > 0)", 0, LimitDirection.Left)).Message);
+        Assert.Throws<InvalidOperationException>(() => At("piecewise(exp(-x), sqrt(x) != x^2, x)", -Inf));
+
+        Assert.Throws<NotSupportedException>(() => At("piecewise(1, i*x > 0, 2)", 0));
+        Assert.Equal("2", At("piecewise(1, x < 0 & i*x > 0, 2)", 0, LimitDirection.Right));
+    }
 
     // The value of floor next to the point went into the condition, and this limit came out as
     // piecewise(4, 3 = 4).
@@ -245,6 +288,20 @@ public class LimitTests
     [Fact]
     public void A_case_by_a_parameter_is_a_constant() =>
         Assert.Equal("piecewise(1, n > 0, 2)", ExprParser.Parse("piecewise(1, n > 0, 2) + 1/x").Limit("x", Inf).Print());
+
+    [Fact]
+    public void Cases_with_symbols()
+    {
+        Assert.Equal("a", At("piecewise(x, x < a, 3)", "a", LimitDirection.Left));
+        Assert.Equal("3", At("piecewise(x, x < a, 3)", "a", LimitDirection.Right));
+        Assert.Equal("The limit of piecewise(x, x < a, 3) at x = 0 depends on the sign of -a.",
+            Assert.Throws<NotSupportedException>(() => At("piecewise(x, x < a, 3)", 0)).Message);
+
+        Assert.Equal("piecewise(2, n > 0, 4)", At("piecewise(x, n > 0, x^2)", 2));
+        Assert.Equal("piecewise(1, n > 0, 0)", At("piecewise(1, x > 0 & n > 0, 0)", 0, LimitDirection.Right));
+        Assert.Equal("inf", At("piecewise(x, n > 0, x^2)", Inf));
+        Assert.Throws<NotSupportedException>(() => At("piecewise(x, n > 0, 1/x)", Inf));
+    }
 
     [Fact]
     public void Arguments_checked()

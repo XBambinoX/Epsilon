@@ -76,6 +76,7 @@ public class PiecewiseIntegrationTests
     [InlineData("piecewise(1, a < x < a + 1, 0)", "piecewise(0, x < a, x - a, x < a + 1, 1)")]
     [InlineData("piecewise(ln(x - a), x > a, 0)", "piecewise(0, x <= a, a - x + ln(x - a) * (x - a))")]
     [InlineData("piecewise(x, n > 0, x^2)", "piecewise(x^2 / 2, n > 0, x^3 / 3)")]
+    [InlineData("piecewise(piecewise(ln(x), n > 0, x), x > 0, 0)", "piecewise(0, x <= 0, x * ln(x) - x, n > 0, x^2 / 2)")]
     [InlineData("piecewise(i*x, x < 1, 1)", "piecewise(i * x^2 / 2, x < 1, x + i / 2 - 1)")]
     public void With_symbols(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
 
@@ -126,6 +127,7 @@ public class PiecewiseIntegrationTests
     [InlineData("piecewise(7, x = 1, x)", "0", "2", "2")]
     [InlineData("piecewise(x, x > 0)", "0", "1", "1/2")]
     [InlineData("x*piecewise(1, n > 0, 2)", "0", "1", "piecewise(1/2, n > 0, 1)")]
+    [InlineData("piecewise(piecewise(ln(x), n > 0, x), x > 0, 0)", "-1", "1", "piecewise(-1, n > 0, 1/2)")]
     [InlineData("piecewise(i*x, x < 1, 1)", "0", "2", "1 + i / 2")]
     [InlineData("max(x, 1)*exp(x)", "0", "2", "exp(1) + exp(2) - 1")]
     [InlineData("abs(x^2 - 2)", "0", "2", "(8sqrt(2) - 4) / 3")]

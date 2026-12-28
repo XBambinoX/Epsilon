@@ -221,8 +221,8 @@ Vector<Expr>.Parse("[2*x*y, x^2]").Potential("x", "y").Print();              // 
 - Gradients and Hessians of floor, ceiling, round, sign, min and max are given by cases: that of
   max(x^2, y) by x is `piecewise(2x, x^2 > y, 0, x^2 < y)`, undefined where the cases meet.
   Integrals take all of them and `piecewise(x^2, x < 1, 3)` too, exact ones and antiderivatives
-  with floor, ceiling and round of a linear argument only. Limits and series of piecewise
-  expressions aren't found yet.
+  with floor, ceiling and round of a linear argument only. Series of piecewise expressions
+  aren't found yet.
 - `Integrate("x", 0, 1)` with numbers for the limits is the numeric integral, a `double`; the
   exact one is `IntegrateExact`. A `double` limit or point is the decimal it prints as, so give
   pi as `Expr.PI`: `Math.PI` takes sin(x) from 0 to 314159265358979/100000000000000.

@@ -44,6 +44,7 @@ public static class LimitExtensions
         /// is inf. Other variables are constants, and the point may have them. From both sides,
         /// the limit exists where the two sides agree, 1/x at 0 has none, and at an end of where
         /// the expression is real it is the limit from the side it is real on: sqrt(x) at 0 is 0.
+        /// Of a piecewise expression, the case that holds next to the point counts.
         /// </summary>
         /// <exception cref="ArgumentException">The point depends on the variable.</exception>
         /// <exception cref="InvalidOperationException">
@@ -182,9 +183,9 @@ public static class LimitExtensions
         {
             throw new NotSupportedException($"The limit of {f.Print()} {where} depends on the sign of {e.Constant.Print()}.", e);
         }
-        catch (NotSupportedException e) when (NotReal(f, variable, point, side))
+        catch (NotSupportedException e) when (e is Gruntz.Undefined || !(e is Gruntz.Oscillation && Cases.In(f, variable)) && NotReal(f, variable, point, side))
         {
-            throw new NotRealThere($"The limit of {f.Print()} {where} doesn't exist: {f.Print()} isn't real there.", e);
+            throw new NotRealThere($"The limit of {f.Print()} {where} doesn't exist: {f.Print()} isn't {(e is Gruntz.Undefined ? "defined" : "real")} there.", e);
         }
         catch (Gruntz.Oscillation e)
         {

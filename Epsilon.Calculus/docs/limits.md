@@ -11,6 +11,7 @@ a point or from one. Limits that ln(x) and exp(1/x) make, which have no
 [At infinity](#at-infinity) -
 [One side](#one-side) -
 [Where there is no limit](#where-there-is-no-limit) -
+[Functions given by cases](#functions-given-by-cases) -
 [The result](#the-result) -
 [Symbols](#symbols) -
 [Oscillations](#oscillations) -
@@ -101,6 +102,21 @@ ExprParser.Parse("sqrt(x)").Limit("x", 0, LimitDirection.Left);
 // InvalidOperationException: The limit of sqrt(x) at x = 0 from the left doesn't exist: sqrt(x) isn't real there.
 ```
 
+## Functions given by cases
+
+Of a [piecewise](../../Epsilon.Core/docs/expressions.md#cases) expression, the case that holds
+next to the point counts, whatever holds at the point itself:
+
+```csharp
+var steps = ExprParser.Parse("piecewise(x^2, x < 1, 3)");
+
+steps.Limit("x", 0).Print();                         // 0
+steps.Limit("x", 1, LimitDirection.Left).Print();    // 1
+steps.Limit("x", 1, LimitDirection.Right).Print();   // 3
+ExprParser.Parse("piecewise(sin(x)/x, x != 0, 7)").Limit("x", 0).Print();   // 1
+ExprParser.Parse("piecewise(x, n > 0, x^2)").Limit("x", 2).Print();         // piecewise(2, n > 0, 4)
+```
+
 ## The result
 
 A `Limit` has a `Kind`, `Finite`, `PositiveInfinity` or `NegativeInfinity`, and the `Value` of
@@ -164,6 +180,7 @@ Where the limit isn't found, `Limit` throws `NotSupportedException`:
 | `sin(x)`, `x*sin(x)` | inf | it oscillates without a limit |
 | `x/(2 + sin(x))` | inf | an oscillating factor isn't squeezed unless its unbounded part is separate, as in x + sin(x) |
 | `2^x - 3^x`, `x^pi - x^2` | inf | two rates of growth at an irrational ratio in one sum; in one product or under one logarithm they are found, as in 2^x/3^x and (2^x + 3^x)^(1/x) |
+| `piecewise(1, sin(x) > 0, 0)` | inf | the cases change endlessly |
 | `exp((i - 1)*x)` | inf | the sign of a complex number |
 | `x^a` | inf | the sign of a |
 
@@ -173,8 +190,8 @@ The limit at a point from the right is that of f(a + 1/t) as t -> inf, from the 
 f(a - 1/t), and at -inf that of f(-t), so every limit is one at inf, found by Gruntz's algorithm
 (D. Gruntz, On Computing Limits in a Symbolic Manipulation System, 1996). Powers with the
 variable in the exponent are written as exponentials, b^u = exp(u ln(b)), and so are the
-hyperbolic functions, their inverses as logarithms, and abs, sign, min, max, floor, ceiling and
-round as what they are for large t. Of the parts of the expression, the variable itself and the
+hyperbolic functions, their inverses as logarithms, and abs, sign, min, max, floor, ceiling,
+round and piecewise as what they are for large t. Of the parts of the expression, the variable itself and the
 exponentials that grow or vanish, those whose logarithms grow fastest are found by comparing
 them, each comparison a limit of its own. They are written as powers of one of them, w, which
 tends to 0, and the expression is expanded in w as a [series](series.md), with what grows slower

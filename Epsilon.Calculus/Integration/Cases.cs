@@ -128,7 +128,9 @@ internal static class Cases
     private static Piecewise? First(IEnumerable<Expr> parts, Func<Expr, Piecewise?> find) =>
         parts.Select(find).FirstOrDefault(found => found is not null);
 
-    private static bool IsUndefined(Expr e) => e.Equals(Undefined) || e is not Piecewise && e.Children.Any(IsUndefined);
+    public static bool HasUndefined(Expr e) => e.Equals(Undefined) || e.Children.Any(HasUndefined);
+
+    public static bool IsUndefined(Expr e) => e.Equals(Undefined) || e is not Piecewise && e.Children.Any(IsUndefined);
 
     // Simplified with what the stretch says of the variable: abs(x) is x where x > 0.
     private static Expr Known(Stretch stretch, string variable)
@@ -206,7 +208,7 @@ internal static class Cases
         return First(sides, side => Changing(side, variable)) ?? piecewise;
     }
 
-    private static bool Depends(Condition condition, string variable) => condition.Left.DependsOn(variable) || condition.Right.DependsOn(variable);
+    public static bool Depends(Condition condition, string variable) => condition.Left.DependsOn(variable) || condition.Right.DependsOn(variable);
 
     private static IntervalSet? Solved(Condition condition, Comparison comparison, string variable, Expr? from, Expr? to)
     {
@@ -274,7 +276,7 @@ internal static class Cases
             interval.Upper is { } upper ? Place(upper, ends)!.Value.Index : ends.Count - 1))];
 
     // Null where a side has no value, and so left <= right and left >= right both fail.
-    private static bool? Holds(Comparison comparison, bool atMost, bool atLeast) => !atMost && !atLeast ? null : comparison switch
+    public static bool? Holds(Comparison comparison, bool atMost, bool atLeast) => !atMost && !atLeast ? null : comparison switch
     {
         Comparison.Equal => atMost && atLeast,
         Comparison.NotEqual => !(atMost && atLeast),
@@ -286,7 +288,7 @@ internal static class Cases
 
     // What the cases are where the conditions on the variable hold or fail as told; the other
     // conditions stay.
-    private static Expr Taken(Piecewise cases, string variable, Func<Condition, bool?> holds)
+    public static Expr Taken(Piecewise cases, string variable, Func<Condition, bool?> holds)
     {
         var branches = new List<PiecewiseBranch>();
         foreach (var (value, conditions) in cases.Branches)
