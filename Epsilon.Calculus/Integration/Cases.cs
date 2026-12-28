@@ -14,6 +14,22 @@ internal static class Cases
 
     public static bool In(Expr e, string variable) => Outermost(e, variable) is not null;
 
+    // abs, sign, min and max of the variable as piecewise expressions.
+    public static Expr Unfolded(Expr e, string variable)
+    {
+        if (!e.DependsOn(variable) || ComplexParts.HasImaginaryUnit(e) && e is Abs or Sign or Min or Max)
+            return e;
+
+        return e.MapChildren(child => Unfolded(child, variable)) switch
+        {
+            Abs { Argument: var u } => new Piecewise([new PiecewiseBranch(-u, [u < 0])], u),
+            Sign { Argument: var u } => new Piecewise([new PiecewiseBranch(-1, [u < 0]), new PiecewiseBranch(1, [u > 0])], 0),
+            Min { Left: var u, Right: var v } => new Piecewise([new PiecewiseBranch(u, [u < v])], v),
+            Max { Left: var u, Right: var v } => new Piecewise([new PiecewiseBranch(u, [u > v])], v),
+            var other => other,
+        };
+    }
+
     // The stretches between the points where the cases meet, in ascending order: null where those
     // points aren't found, or a symbol decides their order.
     public static List<Stretch>? Split(Expr f, string variable, Expr? from = null, Expr? to = null)
@@ -198,6 +214,9 @@ internal static class Cases
         // floor(u)' has u != floor(u), which fails only at single points.
         if (right is Floor { Argument: var u } && u.Equals(left) && Breakpoints.IsSmooth(u, variable))
             (left, right) = (1, 0);
+        // Neither <= nor >= holds for a side without a value.
+        if (IsUndefined(left) || IsUndefined(right))
+            (left, comparison, right) = (1, Comparison.Less, 0);
 
         IntervalSet set = new Inequality(left, comparison, right).Solve(variable);
         if (from is not null && to is not null && set.Intervals.Any(interval => interval.Index is not null))

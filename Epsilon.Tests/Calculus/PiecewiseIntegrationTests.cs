@@ -29,6 +29,12 @@ public class PiecewiseIntegrationTests
     [InlineData("abs(x)*piecewise(exp(x), x > 0, exp(2*x))")]
     [InlineData("piecewise(piecewise(1, x < 1/2, 2), x < 3/4, 3)")]
     [InlineData("piecewise(1, piecewise(x, x < 0, 2*x) < 1, 0)")]
+    [InlineData("exp(-abs(x))*cos(x)")]
+    [InlineData("x^2*abs(x + 2)")]
+    [InlineData("max(x^2 - 1, x)*exp(x)")]
+    [InlineData("1/(2 + abs(x) + abs(x - 1))")]
+    [InlineData("sign(max(x, 0))*x")]
+    [InlineData("max(abs(2*x + 1), sign(ln(x + 5)))")]
     public void The_antiderivative_gives_the_definite_integrals(string integrand)
     {
         var f = ExprParser.Parse(integrand);
@@ -62,6 +68,7 @@ public class PiecewiseIntegrationTests
     [InlineData("piecewise(x, x < 0, x^2, 1 < x < 2, 3, x > 2)", "piecewise(x^2 / 2, x <= 0, x^3 / 3, 1 <= x < 2, 3x - 10/3, x >= 2)")]
     [InlineData("piecewise(1/x, x > 0, 5)", "piecewise(5x, x <= 0, ln(x))")]
     [InlineData("piecewise(sqrt(x), x < -5, 7)", "piecewise(2x^(3/2) / 3, x < -5, 7x)")]
+    [InlineData("piecewise(x, x > piecewise(1, x > -5), 7)", "piecewise(7x, -5 <= x < 1, x^2 / 2 + 13/2, x >= 1)")]
     public void Across_gaps(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
 
     [Theory]
@@ -71,6 +78,29 @@ public class PiecewiseIntegrationTests
     [InlineData("piecewise(x, n > 0, x^2)", "piecewise(x^2 / 2, n > 0, x^3 / 3)")]
     [InlineData("piecewise(i*x, x < 1, 1)", "piecewise(i * x^2 / 2, x < 1, x + i / 2 - 1)")]
     public void With_symbols(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
+
+    [Theory]
+    [InlineData("exp(-abs(x))", "piecewise(exp(x), x < 0, -exp(-x) + 2)")]
+    [InlineData("sign(x)*exp(x)", "piecewise(-exp(x), x < 0, exp(x) - 2)")]
+    [InlineData("max(x, 1)*exp(x)", "piecewise(exp(x), x < 1, x * exp(x) - exp(x) + exp(1))")]
+    [InlineData("min(x, 1/x)", "piecewise(x^2 / 2, x < -1, ln(-x) + 1/2, x < 0, x^2 / 2, x < 1, ln(x) + 1/2)")]
+    [InlineData("exp(-abs(x - a))", "piecewise(exp(x - a), x < a, -exp(a - x) + 2)")]
+    public void Abs_sign_min_and_max_by_cases(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
+
+    [Theory]
+    [InlineData("abs(x)", "x * abs(x) / 2")]
+    [InlineData("sign(x)", "abs(x)")]
+    [InlineData("x*abs(x)", "abs(x)^3 / 3")]
+    [InlineData("min(x, 1)", "(x^2 / 2 + x - abs(x - 1) * (x - 1) / 2) / 2")]
+    public void Without_cases_where_there_is_a_form_without_them(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
+
+    [Theory]
+    [InlineData("abs(sin(x))", "abs(sin(x))")]
+    [InlineData("exp(-abs(a*x))", "exp(-abs(a * x))")]
+    [InlineData("exp(-x^2)*sign(x)", "exp(-x^2) * sign(x)")]
+    [InlineData("abs(x + i)*exp(x)", "abs(x + i) * exp(x)")]
+    public void Where_the_cases_dont_help_the_message_has_the_integrand(string integrand, string printed) => Assert.Equal(
+        $"No antiderivative of {printed} by x was found.", Assert.Throws<NotSupportedException>(() => Integral(integrand)).Message);
 
     [Theory]
     [InlineData("piecewise(1, a < x < b, 0)")]
@@ -97,6 +127,12 @@ public class PiecewiseIntegrationTests
     [InlineData("piecewise(x, x > 0)", "0", "1", "1/2")]
     [InlineData("x*piecewise(1, n > 0, 2)", "0", "1", "piecewise(1/2, n > 0, 1)")]
     [InlineData("piecewise(i*x, x < 1, 1)", "0", "2", "1 + i / 2")]
+    [InlineData("max(x, 1)*exp(x)", "0", "2", "exp(1) + exp(2) - 1")]
+    [InlineData("abs(x^2 - 2)", "0", "2", "(8sqrt(2) - 4) / 3")]
+    [InlineData("abs(ln(x))", "0", "2", "2ln(2)")]
+    [InlineData("abs(sin(x))", "0", "100", "cos(100) + 63")]
+    [InlineData("max(sin(x), 0)", "0", "4*pi", "4")]
+    [InlineData("exp(-abs(x))", "0", "c", "piecewise(exp(c), c < 0, -exp(-c) + 2) - 1")]
     public void Definite_integrals(string integrand, string a, string b, string integral) => Assert.Equal(integral, Integral(integrand, a, b));
 
     // Each case has its own integral: exp(-x^2) one from the table, and in the sum each term.
@@ -107,6 +143,9 @@ public class PiecewiseIntegrationTests
     [InlineData("exp(-x^2) + piecewise(1, 0 < x < 1, 0)", -Inf, Inf, "sqrt(π) + 1")]
     [InlineData("exp(-x^2) + piecewise(1, 0 < x < 1, 0)", Inf, -Inf, "-sqrt(π) - 1")]
     [InlineData("piecewise(exp(-x), x > c, 0)", -Inf, Inf, "exp(-c)")]
+    [InlineData("exp(-abs(x))", -Inf, Inf, "2")]
+    [InlineData("exp(-abs(x))*cos(x)", -Inf, Inf, "1")]
+    [InlineData("exp(-x^2) + exp(-abs(x))", -Inf, Inf, "sqrt(π) + 2")]
     public void Over_infinite_intervals(string integrand, double a, double b, string integral) =>
         Assert.Equal(integral, ExprParser.Parse(integrand).IntegrateExact("x", a, b).Print());
 

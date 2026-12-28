@@ -180,7 +180,7 @@ internal sealed partial class IntegrationTable
     }
 
     private Expr? Back(Expr h, Variable u, Expr g) =>
-        new IntegrationTable(u.Name, depth + 1, parts).Integrate(h) is { } integral ? integral.Substitute(u.Name, g) : null;
+        new IntegrationTable(u.Name, depth + 1, parts, tried).Integrate(h) is { } integral ? integral.Substitute(u.Name, g) : null;
 
     private Expr? PowersOfSinAndCos(Expr f)
     {

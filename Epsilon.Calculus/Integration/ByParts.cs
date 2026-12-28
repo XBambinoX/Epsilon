@@ -6,7 +6,7 @@ internal sealed partial class IntegrationTable
 {
     private const int MaxParts = 8;
 
-    private IntegrationTable Deeper => new(variable, depth, parts + 1);
+    private IntegrationTable Deeper => new(variable, depth, parts + 1, tried);
 
     private Expr? ByParts(Expr f)
     {

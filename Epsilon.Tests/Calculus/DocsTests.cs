@@ -773,6 +773,8 @@ public class CalculusSymbolicIntegrationDocTests
         Assert.Equal("piecewise(exp(x), x < ln(2), 2x - 2ln(2) + 2)", Integral("piecewise(exp(x), exp(x) < 2, 2)"));
         Assert.Equal("piecewise(0, x < a, x - a, x < a + 1, 1)", Integral("piecewise(1, a < x < a + 1, 0)"));
         Assert.Equal("piecewise(0, x <= 0, ln(x))", Integral("piecewise(1/x, x > 0, 0)"));
+        Assert.Equal("piecewise(exp(x), x < 0, -exp(-x) + 2)", Integral("exp(-abs(x))"));
+        Assert.Equal("piecewise(exp(x), x < 1, x * exp(x) - exp(x) + exp(1))", Integral("max(x, 1)*exp(x)"));
     }
 
     [Fact]
@@ -794,6 +796,7 @@ public class CalculusSymbolicIntegrationDocTests
     [InlineData("sqrt(1 + x^3)")]
     [InlineData("1/sqrt(x^4 + 1)")]
     [InlineData("piecewise(1, a < x < b, 0)")]
+    [InlineData("abs(sin(x))")]
     [InlineData("piecewise(1, sin(x) > 0, 0)")]
     public void What_isnt_integrated_yet(string integrand) =>
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
@@ -908,6 +911,8 @@ public class CalculusExactIntegrationDocTests
         Assert.Equal("10/3", Integral("piecewise(x^2, x < 1, 3)", 0, 2));
         Assert.Equal("sqrt(π) / 2", ExprParser.Parse("piecewise(exp(-x^2), x > 0, 0)").IntegrateExact("x", -inf, inf).Print());
         Assert.Equal("4", Integral("piecewise(sin(x), sin(x) > 0, 0)", 0, 10));
+        Assert.Equal("2", ExprParser.Parse("exp(-abs(x))").IntegrateExact("x", -inf, inf).Print());
+        Assert.Equal("4", Integral("abs(sin(x))", 0, 2 * Expr.PI));
         Assert.Equal("piecewise(c^3 / 3, c < 1, 3c - 8/3)", Integral("piecewise(x^2, x < 1, 3)", 0, new Variable("c")));
         Assert.Equal("The integral of piecewise(x, x > 0) from -1 to 1 doesn't exist: the integrand isn't defined from -1 to 0.",
             Fails<InvalidOperationException>("piecewise(x, x > 0)", -1, 1));

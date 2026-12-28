@@ -80,15 +80,33 @@ public static class SymbolicIntegrationExtensions
 
             Expr simplified = expr.Simplify();
             if (Cases.In(simplified, variable))
-                return Cases.Integrals(simplified, variable) is { } integrals
-                    ? IntegrationTable.FoldNegations(Cases.Joined(integrals, variable).Simplify())
-                    : throw new NotSupportedException($"No antiderivative of {expr.Print()} by {variable} was found: where its cases meet, or in what order, isn't known.");
+                return ByCases(simplified, variable)
+                    ?? throw new NotSupportedException($"No antiderivative of {expr.Print()} by {variable} was found: where its cases meet, or in what order, isn't known.");
 
             bool parted = true;
             return (ImaginaryInside(simplified, variable) ? Complex(simplified, variable, ref parted) : IntegrationTable.Antiderivative(simplified, variable))
+                ?? Unfolded(simplified, variable)
                 ?? throw new NotSupportedException(parted
                     ? $"No antiderivative of {expr.Print()} by {variable} was found."
                     : $"No antiderivative of {expr.Print()} by {variable} was found: the imaginary unit is integrated only where the integrand splits into real and imaginary parts or is a power of a linear expression.");
+        }
+    }
+
+    private static Expr? ByCases(Expr e, string variable) => Cases.Integrals(e, variable) is { } integrals
+        ? IntegrationTable.FoldNegations(Cases.Joined(integrals, variable).Simplify())
+        : null;
+
+    // With abs, sign, min and max as cases: exp(-abs(x)) is exp(x) for x < 0 and exp(-x) after it.
+    private static Expr? Unfolded(Expr e, string variable)
+    {
+        Expr unfolded = Cases.Unfolded(e, variable);
+        try
+        {
+            return Cases.In(unfolded, variable) ? ByCases(unfolded, variable) : null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
         }
     }
 

@@ -216,10 +216,13 @@ public static class ExactIntegrationExtensions
             {
                 if ((numeric ? Classic(low, high) : null) is { } classic)
                     return Tidied(sign * classic);
-                if (Termwise() is { } total)
+                if ((Unfolded() ?? Termwise()) is { } total)
                     return total;
                 throw;
             }
+
+            if (Cases.In(antiderivative, variable) && Unfolded() is { } unfolded)
+                return unfolded;
 
             var parts = Parts(antiderivative);
             var symbols = parts.SelectMany(part => part.GetVariables()).Where(name => name != variable)
@@ -274,6 +277,20 @@ public static class ExactIntegrationExtensions
                 if (Termwise() is { } total)
                     return total;
                 throw;
+            }
+        }
+
+        // With abs, sign, min and max as cases, which have integrals where the whole has none.
+        private Expr? Unfolded()
+        {
+            Expr unfolded = Cases.Unfolded(f, variable);
+            try
+            {
+                return Cases.In(unfolded, variable) && !Cases.In(f, variable) ? new Definite(unfolded, variable, a, b).Value() : null;
+            }
+            catch (NotSupportedException)
+            {
+                return null;
             }
         }
 

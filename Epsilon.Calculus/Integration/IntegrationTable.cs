@@ -2,12 +2,12 @@ using Epsilon.Core;
 
 namespace Epsilon.Calculus;
 
-internal sealed partial class IntegrationTable(string variable, int depth = 0, int parts = 0)
+internal sealed partial class IntegrationTable(string variable, int depth, int parts, Dictionary<(string, int, bool, Expr), int> tried)
 {
     private readonly Variable _x = new(variable);
 
     public static Expr? Antiderivative(Expr simplified, string variable) =>
-        new IntegrationTable(variable).Integrate(simplified)?.Simplify() is { } integral ? FoldNegations(integral) : null;
+        new IntegrationTable(variable, 0, 0, []).Integrate(simplified)?.Simplify() is { } integral ? FoldNegations(integral) : null;
 
     public static Expr FoldNegations(Expr e) => e switch
     {
@@ -16,11 +16,26 @@ internal sealed partial class IntegrationTable(string variable, int depth = 0, i
         _ => e,
     };
 
+    // An integrand that comes back within its own integral, as x^2 abs(x + 2) by parts does once
+    // expanded, or that already failed with as many steps by parts left, isn't tried again.
     private Expr? Integrate(Expr f, bool expand = true)
     {
         if (!f.DependsOn(variable))
             return f * _x;
 
+        var key = (variable, depth, expand, f);
+        if (tried.TryGetValue(key, out int before) && before <= parts)
+            return null;
+
+        tried[key] = parts;
+        Expr? integral = Found(f, expand);
+        if (integral is not null)
+            tried.Remove(key);
+        return integral;
+    }
+
+    private Expr? Found(Expr f, bool expand)
+    {
         Expr? result = f switch
         {
             Variable => new Power(f, 2) / 2,

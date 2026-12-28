@@ -184,7 +184,8 @@ ExprParser.Parse("x/(1 + x^2)").IntegrateExact("x", -inf, inf);
 ## Functions given by cases
 
 A [piecewise](../../Epsilon.Core/docs/expressions.md#cases) integrand is integrated apart between
-the points where its cases meet, each part by its own antiderivative or classic integral:
+the points where its cases meet, each part by its own antiderivative or classic integral, and so
+are abs, sign, min and max:
 
 ```csharp
 var inf = double.PositiveInfinity;
@@ -192,6 +193,8 @@ var inf = double.PositiveInfinity;
 ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2).Print();              // 10/3
 ExprParser.Parse("piecewise(exp(-x^2), x > 0, 0)").IntegrateExact("x", -inf, inf).Print();   // sqrt(π) / 2
 ExprParser.Parse("piecewise(sin(x), sin(x) > 0, 0)").IntegrateExact("x", 0, 10).Print();     // 4
+ExprParser.Parse("exp(-abs(x))").IntegrateExact("x", -inf, inf).Print();                     // 2
+ExprParser.Parse("abs(sin(x))").IntegrateExact("x", 0, 2 * Expr.PI).Print();                 // 4
 ```
 
 With a symbol in a limit or a condition the result may have cases too, and a part where the

@@ -47,7 +47,7 @@ internal sealed partial class IntegrationTable
         Expr? Branch(Expr s)
         {
             Expr integrand = ((r * w).Simplify().Substitute(variable, substitute).Substitute(w.Name, root) * perRoot).Substitute(sign.Name, s);
-            if (new IntegrationTable(a.Name, depth + 1, parts).Integrate(WithoutSquares(integrand.Simplify(), sign.Name).Simplify()) is not { } integral)
+            if (new IntegrationTable(a.Name, depth + 1, parts, tried).Integrate(WithoutSquares(integrand.Simplify(), sign.Name).Simplify()) is not { } integral)
                 return null;
 
             Expr back = FromAngle(integral.Simplify(), a, sin.Substitute(sign.Name, s), cos.Substitute(sign.Name, s), angle.Substitute(sign.Name, s), hyperbolic: pSign > 0);
@@ -66,7 +66,7 @@ internal sealed partial class IntegrationTable
         Expr integrand = (r.Substitute(variable, x).Substitute(w.Name, scale * (t - x)) * x.Differentiate(t.Name)).Simplify();
         if (RationalPolynomial.Fraction(integrand, t.Name) is var (n, d))
             integrand = (n.ToExpr(t) / d.ToExpr(t)).Simplify();
-        if (new IntegrationTable(t.Name, depth + 1, parts).Integrate(integrand) is not { } integral)
+        if (new IntegrationTable(t.Name, depth + 1, parts, tried).Integrate(integrand) is not { } integral)
             return null;
 
         return Shorter(integral.Substitute(t.Name, _x + new Sqrt(q) / scale).Simplify());

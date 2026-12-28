@@ -357,6 +357,13 @@ from, and the constant is 0 again:
 ExprParser.Parse("piecewise(1/x, x > 0, 0)").Integrate("x").Print();   // piecewise(0, x <= 0, ln(x))
 ```
 
+abs, sign, min and max are taken as cases too, where there is no antiderivative without them:
+
+```csharp
+ExprParser.Parse("exp(-abs(x))").Integrate("x").Print();       // piecewise(exp(x), x < 0, -exp(-x) + 2)
+ExprParser.Parse("max(x, 1)*exp(x)").Integrate("x").Print();   // piecewise(exp(x), x < 1, x * exp(x) - exp(x) + exp(1))
+```
+
 ## The imaginary unit
 
 As a constant factor or term, i is carried along: `i*x` gives `i * x^2 / 2`. Elsewhere, with x
@@ -429,7 +436,7 @@ ExprParser.Parse("1/(x^2 + a^2)").Integrate("x");
 | `exp(x^2)`, `x*tan(x)` | nothing: they have no elementary antiderivative |
 | `sqrt(1 + x^3)`, `1/sqrt(x^4 + 1)` | nothing either: these square roots of a cubic and a quartic give elliptic integrals |
 | `piecewise(1, a < x < b, 0)` | the order of a and b |
-| `piecewise(1, sin(x) > 0, 0)` | cases that change endlessly; between limits it is [found](exact-integration.md#functions-given-by-cases) |
+| `abs(sin(x))`, `piecewise(1, sin(x) > 0, 0)` | cases that change endlessly; between limits it is [found](exact-integration.md#functions-given-by-cases) |
 
 `exp(x^2)` has no antiderivative made of elementary functions, but its definite integrals are
 [numbers](numeric-integration.md) all the same:
