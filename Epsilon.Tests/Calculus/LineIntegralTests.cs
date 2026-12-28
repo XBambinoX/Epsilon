@@ -159,8 +159,16 @@ public class LineIntegralTests
     {
         Assert.Equal("y * abs(x)", Vector<Expr>.Parse("[sign(x)*y, abs(x)]").Potential("x", "y").Print());
         Assert.Throws<InvalidOperationException>(() => Vector<Expr>.Parse("[max(x, 1)*y, 1]").Potential("x", "y"));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("max(x, 0)*y").Gradient("x", "y").Potential("x", "y"));
+        Assert.Equal("What floor(x) adds to the potential by y isn't found free of x.",
+            Assert.Throws<NotSupportedException>(() => ExprParser.Parse("floor(x)*y").Gradient("x", "y").Potential("x", "y")).Message);
     }
+
+    [Theory]
+    [InlineData("max(x, 0)*y", "piecewise(0, x < 0, x * y)")]
+    [InlineData("max(x, y)", "piecewise(y, x < y, x)")]
+    [InlineData("piecewise(x*y, x > 0)", "piecewise(x * y, x >= 0)")]
+    public void A_gradient_given_by_cases_has_a_potential(string function, string potential) =>
+        Assert.Equal(potential, ExprParser.Parse(function).Gradient("x", "y").Potential("x", "y").Print());
 
     [Fact]
     public void A_field_that_isnt_a_gradient_has_no_potential()

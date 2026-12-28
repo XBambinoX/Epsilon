@@ -168,7 +168,10 @@ public class CalculusReadmeExamplesTests
         Assert.Equal("piecewise(2x, x^2 > y, 0, x^2 < y)", ExprParser.Parse("max(x^2, y)").Gradient("x", "y")[0].Print());
         Shown.Equal(4.500000000000001, ExprParser.Parse("floor(x)").Integrate(0, 3.5));
         Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate("x"));
+        Assert.Equal("10/3", ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2).Print());
+        Assert.Equal("piecewise(x^3 / 3, x < 1, 3x - 8/3)", Integral("piecewise(x^2, x < 1, 3)"));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Limit("x", 0));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3));
         Assert.Equal("abs(x)", Integral("sign(x)"));
         Assert.NotNull(ExprParser.Parse("max(x, 0)").Integrate("x"));
         Assert.Equal("x * floor(x) - (floor(x) + 1) * floor(x) / 2", Integral("floor(x)"));
@@ -763,6 +766,16 @@ public class CalculusSymbolicIntegrationDocTests
     }
 
     [Fact]
+    public void Functions_given_by_cases()
+    {
+        Assert.Equal("piecewise(x^3 / 3, x < 1, x^2 - x + 1/3)", Integral("piecewise(x^2, x < 1, 2*x - 1)"));
+        Assert.Equal("piecewise(0, x < 0, x^3 / 3)", Integral("piecewise(x^2, x > 0, 10, x = 0, 0)"));
+        Assert.Equal("piecewise(exp(x), x < ln(2), 2x - 2ln(2) + 2)", Integral("piecewise(exp(x), exp(x) < 2, 2)"));
+        Assert.Equal("piecewise(0, x < a, x - a, x < a + 1, 1)", Integral("piecewise(1, a < x < a + 1, 0)"));
+        Assert.Equal("piecewise(0, x <= 0, ln(x))", Integral("piecewise(1/x, x > 0, 0)"));
+    }
+
+    [Fact]
     public void The_imaginary_unit()
     {
         Assert.Equal("i * x^2 / 2", Integral("i*x"));
@@ -780,6 +793,8 @@ public class CalculusSymbolicIntegrationDocTests
     [InlineData("x*tan(x)")]
     [InlineData("sqrt(1 + x^3)")]
     [InlineData("1/sqrt(x^4 + 1)")]
+    [InlineData("piecewise(1, a < x < b, 0)")]
+    [InlineData("piecewise(1, sin(x) > 0, 0)")]
     public void What_isnt_integrated_yet(string integrand) =>
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
 
@@ -883,6 +898,19 @@ public class CalculusExactIntegrationDocTests
         Assert.Equal("The integral of 1 / x^3 from -1 to 1 diverges at x = 0.", Fails<InvalidOperationException>("1/x^3", -1, 1));
         Assert.Equal("The integral of x / (x^2 + 1) from -inf to inf diverges at inf.",
             Assert.Throws<InvalidOperationException>(() => ExprParser.Parse("x/(1 + x^2)").IntegrateExact("x", double.NegativeInfinity, double.PositiveInfinity)).Message);
+    }
+
+    [Fact]
+    public void Functions_given_by_cases()
+    {
+        const double inf = double.PositiveInfinity;
+
+        Assert.Equal("10/3", Integral("piecewise(x^2, x < 1, 3)", 0, 2));
+        Assert.Equal("sqrt(π) / 2", ExprParser.Parse("piecewise(exp(-x^2), x > 0, 0)").IntegrateExact("x", -inf, inf).Print());
+        Assert.Equal("4", Integral("piecewise(sin(x), sin(x) > 0, 0)", 0, 10));
+        Assert.Equal("piecewise(c^3 / 3, c < 1, 3c - 8/3)", Integral("piecewise(x^2, x < 1, 3)", 0, new Variable("c")));
+        Assert.Equal("The integral of piecewise(x, x > 0) from -1 to 1 doesn't exist: the integrand isn't defined from -1 to 0.",
+            Fails<InvalidOperationException>("piecewise(x, x > 0)", -1, 1));
     }
 
     [Fact]
@@ -1146,9 +1174,8 @@ public class CalculusLimitationsDocTests
         foreach (string integrand in new[] { "x*floor(x)", "floor(x)^2", "floor(x^2)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
         Shown.Equal(4.500000000000001, ExprParser.Parse("floor(x)").Integrate(0, 3.5));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate("x"));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2));
-        Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
+        foreach (string integrand in new[] { "piecewise(1, a < x < b, 0)", "piecewise(1, x^5 - x + 1 > 0, 0)", "piecewise(1, sin(x) > 0, 0)" })
+            Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
         Assert.Equal("abs(x)", ExprParser.Parse("sign(x)").Integrate("x").Print());
 
         Assert.Equal("i * x^2 / 2", ExprParser.Parse("i*x").Integrate("x").Print());

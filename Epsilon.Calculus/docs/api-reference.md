@@ -89,7 +89,7 @@ What the signs of the eigenvalues of the Hessian say about a critical point.
 
 | Member | Description |
 |---|---|
-| `Expr Integrate(string variable)` | An antiderivative by the variable from a table of integrals, by partial fractions, by substitutions, trigonometric ones among them, and by parts, simplified, without a constant; other variables are constants. Throws `NotSupportedException` where none is found, or where the imaginary unit is inside a function whose real and imaginary parts aren't written, as in atan(x + i). |
+| `Expr Integrate(string variable)` | An antiderivative by the variable from a table of integrals, by partial fractions, by substitutions, trigonometric ones among them, and by parts, simplified, without a constant; a piecewise expression case by case, without jumps where the cases meet; other variables are constants. Throws `NotSupportedException` where none is found, or where the imaginary unit is inside a function whose real and imaginary parts aren't written, as in atan(x + i). |
 | `Expr Integrate()` | The same by the expression's only variable. Throws `InvalidOperationException` if it doesn't have exactly one. |
 
 ## Exact definite integrals
@@ -98,7 +98,7 @@ What the signs of the eigenvalues of the Hessian say about a critical point.
 
 | Member | Description |
 |---|---|
-| `Expr IntegrateExact(string variable, Expr a, Expr b)` | The definite integral from a to b, exact, from the antiderivative: its limits where it is undefined, its jumps taken off, and 0 for a bounded odd integrand over a symmetric interval; without an antiderivative, the classic integrals from a table, as exp(-x^2) over the line; other variables are constants. Throws `ArgumentException` if a limit has the variable or isn't real, `InvalidOperationException` if the integral diverges or the integrand isn't real on a part of the interval, `NotSupportedException` where no antiderivative or limit of it is found, or where it is undefined depends on another variable. |
+| `Expr IntegrateExact(string variable, Expr a, Expr b)` | The definite integral from a to b, exact, from the antiderivative: its limits where it is undefined, its jumps taken off, and 0 for a bounded odd integrand over a symmetric interval; without an antiderivative, the classic integrals from a table, as exp(-x^2) over the line; a piecewise integrand part by part; other variables are constants. Throws `ArgumentException` if a limit has the variable or isn't real, `InvalidOperationException` if the integral diverges or the integrand isn't real or defined on a part of the interval, `NotSupportedException` where no antiderivative or limit of it is found, or where it is undefined depends on another variable. |
 | `Expr IntegrateExact(string variable, double a, double b)` | The same with the limits `double`s: `double.PositiveInfinity` and `double.NegativeInfinity` are inf and -inf, and a finite one is its decimal. Throws `ArgumentException` for NaN. |
 | `Expr IntegrateExact(string variable, Expr a, double b)`, `Expr IntegrateExact(string variable, double a, Expr b)` | The same with one limit an `Expr` and the other a `double`, so that an exact limit goes with an infinite one. |
 | `Expr IntegrateExact(Expr a, Expr b)`, `Expr IntegrateExact(double a, double b)`, `Expr IntegrateExact(Expr a, double b)`, `Expr IntegrateExact(double a, Expr b)` | The same by the expression's only variable. Throw `InvalidOperationException` if it has more than one. |

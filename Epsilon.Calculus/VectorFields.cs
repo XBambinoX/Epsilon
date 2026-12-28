@@ -101,8 +101,9 @@ public static class VectorFieldExtensions
             Expr rest = (field[k] - potential.Differentiate(names[k])).Simplify();
             if (names.Take(k).Any(rest.DependsOn))
                 rest = rest.Expand().Simplify();
+            // A rest that jumps with them, as floor(x), has derivatives 0 and still depends on them.
             if (names.Take(k).Any(rest.DependsOn))
-                rest = Fixed(rest, names.Take(k)) ?? throw new NotSupportedException(
+                rest = Fixed(rest, names.Take(k)) is { } free && Vanishes(rest - free, names) != false ? free : throw new NotSupportedException(
                     $"What {field[k].Print()} adds to the potential by {names[k]} isn't found free of {string.Join(", ", names.Take(k))}.");
 
             potential = (potential + rest.Integrate(names[k])).Simplify();
@@ -145,10 +146,10 @@ public static class VectorFieldExtensions
             try
             {
                 fixedAt = fixedAt.Simplify();
-                if (!fixedAt.GetVariables().Any() || double.IsFinite(fixedAt.Evaluate([.. fixedAt.GetVariables().Select(name => (name, 0.5))])))
+                if (double.IsFinite(fixedAt.Evaluate([.. fixedAt.GetVariables().Select(name => (name, 0.5))])))
                     return fixedAt;
             }
-            catch (ArithmeticException)
+            catch (Exception error) when (error is ArithmeticException or InvalidOperationException)
             {
             }
         }

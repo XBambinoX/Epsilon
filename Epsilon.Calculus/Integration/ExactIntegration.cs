@@ -62,15 +62,16 @@ public static class ExactIntegrationExtensions
         /// jumps between the limits while the integrand doesn't, the jumps are taken off, and where
         /// F is undefined at a limit, its limit there is taken: <c>ln(x)</c> from 0 to 1 is -1.
         /// The integral of an odd integrand over an interval symmetric about 0 is 0 where the
-        /// integrand is bounded, with an antiderivative or without. Other variables are constants,
+        /// integrand is bounded, with an antiderivative or without, and a piecewise integrand is
+        /// integrated apart between the points where its cases meet. Other variables are constants,
         /// and the limits may have them where F is continuous everywhere.
         /// </summary>
         /// <exception cref="ArgumentException">
         /// A limit depends on <paramref name="variable"/> or isn't a real number.
         /// </exception>
         /// <exception cref="InvalidOperationException">
-        /// The integral diverges, as 1/x from -1 to 1 does, or the integrand isn't real on a part
-        /// of the interval.
+        /// The integral diverges, as 1/x from -1 to 1 does, or the integrand isn't real or defined
+        /// on a part of the interval.
         /// </exception>
         /// <exception cref="NotSupportedException">
         /// No antiderivative was found, the limit of the antiderivative at a point where it is
@@ -190,16 +191,15 @@ public static class ExactIntegrationExtensions
                 return 0;
 
             bool numeric = !double.IsNaN(a.Value) && !double.IsNaN(b.Value);
-            Bound low = a, high = b;
-            int sign = 1;
-            if (numeric)
+            var (low, high, sign) = numeric && a.Value > b.Value ? (b, a, -1) : (a, b, 1);
+            if (Cases.In(f, variable))
             {
-                if (low.Value > high.Value)
-                    (low, high, sign) = (high, low, -1);
-
-                if (f.GetVariables().All(name => name == variable) && !ComplexParts.HasImaginaryUnit(f))
-                    CheckReal(low, high);
+                if (((numeric ? ByCases(low, high, sign) : null) ?? Continued()) is { } value)
+                    return Tidied(value);
             }
+
+            if (numeric && f.GetVariables().All(name => name == variable) && !ComplexParts.HasImaginaryUnit(f))
+                CheckReal(low, high);
 
             bool symmetric = a.IsInfinite || b.IsInfinite
                 ? a.Value == -b.Value
@@ -214,8 +214,8 @@ public static class ExactIntegrationExtensions
             }
             catch (NotSupportedException)
             {
-                if ((numeric ? Classic(low, high) : null) is { } value)
-                    return Tidied(sign * value);
+                if ((numeric ? Classic(low, high) : null) is { } classic)
+                    return Tidied(sign * classic);
                 if (Termwise() is { } total)
                     return total;
                 throw;
@@ -247,6 +247,48 @@ public static class ExactIntegrationExtensions
             }
 
             return Tidied(sign * sum);
+        }
+
+        // The sum over the stretches between the points where the cases meet, null where those
+        // aren't found.
+        private Expr? ByCases(Bound low, Bound high, int sign)
+        {
+            if (Cases.Split(f, variable, low.Exact, high.Exact) is not { } stretches)
+                return null;
+
+            try
+            {
+                Expr sum = 0;
+                foreach (var (from, to, value, _, _) in stretches)
+                {
+                    Bound start = from is null ? low : Finite(from, variable), end = to is null ? high : Finite(to, variable);
+                    if (value is null)
+                        throw new InvalidOperationException($"{Integral} doesn't exist: the integrand isn't defined from {start.Print()} to {end.Print()}.");
+                    sum += Cases.Each(value, variable, part => new Definite(part, variable, start, end).Value());
+                }
+
+                return sign * sum;
+            }
+            catch (NotSupportedException)
+            {
+                if (Termwise() is { } total)
+                    return total;
+                throw;
+            }
+        }
+
+        // F(b) - F(a) for an antiderivative F without jumps, wherever the symbols put the limits
+        // and the points where the cases meet; null where F may be undefined somewhere.
+        private Expr? Continued()
+        {
+            if (Cases.Integrals(f, variable) is not { } integrals || integrals.Any(stretch => stretch.Value is null || Parts(stretch.Value).Count > 0))
+                return null;
+
+            Expr whole = Cases.Joined(integrals, variable);
+            Expr At(Bound end) => end.IsInfinite
+                ? Cases.Each(integrals[end.Value > 0 ? ^1 : 0].Value!, variable, part => OneSided(part, end, 0))
+                : whole.Substitute(variable, end.Exact!);
+            return At(b) - At(a);
         }
 
         // The integrals without an elementary antiderivative that are known over the line, the
@@ -345,9 +387,9 @@ public static class ExactIntegrationExtensions
                 return false;
 
             var sides = inside.SelectMany(point => new[] { (point.Exact, -1), (point.Exact, 1) }).ToList();
-            if (!low.IsInfinite && VanishesAt(f, low))
+            if (!low.IsInfinite && Breakpoints.SingularAt(f, variable, low.Exact!))
                 sides.Add((low.Exact!, 1));
-            if (!high.IsInfinite && VanishesAt(f, high))
+            if (!high.IsInfinite && Breakpoints.SingularAt(f, variable, high.Exact!))
                 sides.Add((high.Exact!, -1));
 
             try
@@ -381,7 +423,7 @@ public static class ExactIntegrationExtensions
 
         private Expr End(Expr antiderivative, Bound end, int side)
         {
-            if (!end.IsInfinite && !VanishesAt(antiderivative, end))
+            if (!end.IsInfinite && !Breakpoints.SingularAt(antiderivative, variable, end.Exact!))
             {
                 try
                 {
@@ -429,25 +471,6 @@ public static class ExactIntegrationExtensions
 
         private static bool Near(double x, double y) =>
             Math.Abs(x - y) <= 4 * (Math.BitIncrement(Math.Max(Math.Abs(x), Math.Abs(y))) - Math.Max(Math.Abs(x), Math.Abs(y)));
-
-        private bool VanishesAt(Expr e, Bound end)
-        {
-            foreach (Expr part in Breakpoints.SingularParts(e, variable, end.Value, end.Value).Where(part => part.DependsOn(variable)))
-            {
-                try
-                {
-                    if (part.Substitute(variable, end.Exact!).Simplify() is var value
-                        && (value is Constant { Value.IsZero: true } || !(Math.Abs(value.Evaluate()) > 1e-12)))
-                        return true;
-                }
-                catch (Exception error) when (error is ArithmeticException or InvalidOperationException)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
 
         private static Expr Tidied(Expr e)
         {

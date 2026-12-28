@@ -1,7 +1,7 @@
 # Symbolic integration
 
 `Integrate("x")` gives an antiderivative: an expression whose derivative is the integrand
-wherever the integrand is defined. It comes from the rules of a table of integrals, from
+wherever the integrand is continuous. It comes from the rules of a table of integrals, from
 partial fractions, from substitutions, trigonometric ones among them, and from integration by
 parts, simplified, without a constant of integration. Where none of them finds one, it throws
 `NotSupportedException`.
@@ -327,6 +327,36 @@ ExprParser.Parse("cosh(x)^2*cos(x)").Integrate("x").Print();
 // sin(x) / 2 + exp(-2x) * sin(x) / 20 + exp(2x) * sin(x) / 20 + cos(x) * exp(2x) / 10 - cos(x) * exp(-2x) / 10
 ```
 
+## Functions given by cases
+
+A [piecewise](../../Epsilon.Core/docs/expressions.md#cases) expression is integrated case by case,
+with constants that leave no jumps where the cases meet, so F(b) - F(a) is the definite integral
+across those points too. A case that holds at a single point doesn't count:
+
+```csharp
+ExprParser.Parse("piecewise(x^2, x < 1, 2*x - 1)").Integrate("x").Print();
+// piecewise(x^3 / 3, x < 1, x^2 - x + 1/3)
+ExprParser.Parse("piecewise(x^2, x > 0, 10, x = 0, 0)").Integrate("x").Print();
+// piecewise(0, x < 0, x^3 / 3)
+```
+
+The points come from [Epsilon.Solving](../../Epsilon.Solving/docs/inequalities.md), so any
+inequality that it solves will do, with symbols where the order of the points is clear:
+
+```csharp
+ExprParser.Parse("piecewise(exp(x), exp(x) < 2, 2)").Integrate("x").Print();
+// piecewise(exp(x), x < ln(2), 2x - 2ln(2) + 2)
+ExprParser.Parse("piecewise(1, a < x < a + 1, 0)").Integrate("x").Print();
+// piecewise(0, x < a, x - a, x < a + 1, 1)
+```
+
+After a part where the integrand isn't defined, or an infinite value, there is nothing to go on
+from, and the constant is 0 again:
+
+```csharp
+ExprParser.Parse("piecewise(1/x, x > 0, 0)").Integrate("x").Print();   // piecewise(0, x <= 0, ln(x))
+```
+
 ## The imaginary unit
 
 As a constant factor or term, i is carried along: `i*x` gives `i * x^2 / 2`. Elsewhere, with x
@@ -398,6 +428,8 @@ ExprParser.Parse("1/(x^2 + a^2)").Integrate("x");
 | `1/(x^5 - x - 1)` | the roots of a factor of degree 5, which radicals don't write |
 | `exp(x^2)`, `x*tan(x)` | nothing: they have no elementary antiderivative |
 | `sqrt(1 + x^3)`, `1/sqrt(x^4 + 1)` | nothing either: these square roots of a cubic and a quartic give elliptic integrals |
+| `piecewise(1, a < x < b, 0)` | the order of a and b |
+| `piecewise(1, sin(x) > 0, 0)` | cases that change endlessly; between limits it is [found](exact-integration.md#functions-given-by-cases) |
 
 `exp(x^2)` has no antiderivative made of elementary functions, but its definite integrals are
 [numbers](numeric-integration.md) all the same:

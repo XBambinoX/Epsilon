@@ -18,6 +18,7 @@ integrals of integrands without one, as exp(-x^2) over the line, come from a tab
 [Classic integrals](#classic-integrals) -
 [Across periods and jumps](#across-periods-and-jumps) -
 [Odd integrands](#odd-integrands) -
+[Functions given by cases](#functions-given-by-cases) -
 [Divergent integrals](#divergent-integrals) -
 [Symbols](#symbols) -
 [What isn't found](#what-isnt-found) -
@@ -178,6 +179,29 @@ ExprParser.Parse("1/x^3").IntegrateExact("x", -1, 1);
 // InvalidOperationException: The integral of 1 / x^3 from -1 to 1 diverges at x = 0.
 ExprParser.Parse("x/(1 + x^2)").IntegrateExact("x", -inf, inf);
 // InvalidOperationException: The integral of x / (x^2 + 1) from -inf to inf diverges at inf.
+```
+
+## Functions given by cases
+
+A [piecewise](../../Epsilon.Core/docs/expressions.md#cases) integrand is integrated apart between
+the points where its cases meet, each part by its own antiderivative or classic integral:
+
+```csharp
+var inf = double.PositiveInfinity;
+
+ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2).Print();              // 10/3
+ExprParser.Parse("piecewise(exp(-x^2), x > 0, 0)").IntegrateExact("x", -inf, inf).Print();   // sqrt(π) / 2
+ExprParser.Parse("piecewise(sin(x), sin(x) > 0, 0)").IntegrateExact("x", 0, 10).Print();     // 4
+```
+
+With a symbol in a limit or a condition the result may have cases too, and a part where the
+integrand isn't defined throws:
+
+```csharp
+ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, new Variable("c")).Print();
+// piecewise(c^3 / 3, c < 1, 3c - 8/3)
+ExprParser.Parse("piecewise(x, x > 0)").IntegrateExact("x", -1, 1);
+// InvalidOperationException: The integral of piecewise(x, x > 0) from -1 to 1 doesn't exist: the integrand isn't defined from -1 to 0.
 ```
 
 ## Divergent integrals

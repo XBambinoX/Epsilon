@@ -32,9 +32,10 @@ is updated with it. The expressions have
 - **floor, ceiling and round are integrated only alone and of linear arguments**: `x*floor(x)`,
   `floor(x)^2` and `floor(x^2)` throw `NotSupportedException`. Their definite integrals are
   [numbers](numeric-integration.md#kinks-jumps-and-peaks) all the same.
-- **Piecewise expressions have no antiderivatives yet**: `piecewise(x^2, x < 1, 3)` throws
-  `NotSupportedException`, and so does its exact integral from 0 to 2. As a number that integral
-  is [found](numeric-integration.md#kinks-jumps-and-peaks).
+- **The points where the cases of a piecewise expression meet must be found, and in a known
+  order**: `piecewise(1, a < x < b, 0)` throws `NotSupportedException`, as b may be less than a,
+  and so do `piecewise(1, x^5 - x + 1 > 0, 0)`, whose point has no formula, and, without limits,
+  `piecewise(1, sin(x) > 0, 0)`, which has endlessly many.
 - **Complex numbers only where the integrand splits into real and imaginary parts**, each
   integrated by the rules of real functions; see
   [The imaginary unit](symbolic-integration.md#the-imaginary-unit). `atan(x + i)` and

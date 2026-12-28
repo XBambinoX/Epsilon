@@ -43,6 +43,32 @@ internal static class Breakpoints
     public static IEnumerable<Expr> SingularParts(Expr expr, string variable, double a, double b) =>
         VanishingParts(expr, variable, a, b, singularOnly: true);
 
+    // A polynomial in the variable, in its sin and cos: no kinks, jumps or steps anywhere.
+    public static bool IsSmooth(Expr expr, string variable) =>
+        !VanishingParts(expr, variable, double.NaN, double.NaN, singularOnly: false).Any(part => part.DependsOn(variable));
+
+    // Whether the expression may jump or be undefined at the point: where a part that vanishes
+    // there has other variables, it is taken as other than 0.
+    public static bool SingularAt(Expr expr, string variable, Expr point)
+    {
+        double at = point.GetVariables().Count > 0 ? double.NaN : point.Evaluate();
+        foreach (Expr part in SingularParts(expr, variable, at, at).Where(part => part.DependsOn(variable)))
+        {
+            try
+            {
+                Expr value = part.Substitute(variable, point).Simplify();
+                if (value is Constant { Value.IsZero: true } || value.GetVariables().Count == 0 && !(Math.Abs(value.Evaluate()) > 1e-12))
+                    return true;
+            }
+            catch (Exception error) when (error is ArithmeticException or InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // A root found numerically is a double or two off the same one found exactly, which is kept.
     private static List<IntegrationPoint> Merged(List<IntegrationPoint> points)
     {
@@ -311,7 +337,7 @@ internal static class Breakpoints
         _ => e.Children.Select(child => Wave(child, variable)).FirstOrDefault(wave => wave is not null),
     };
 
-    private static Expr Replaced(Expr e, Expr target, Expr by) =>
+    public static Expr Replaced(Expr e, Expr target, Expr by) =>
         e.Equals(target) ? by : e.Children.Length == 0 ? e : e.WithChildren([.. e.Children.Select(child => Replaced(child, target, by))]);
 
     // -u(0) / u' when u' is a nonzero constant.

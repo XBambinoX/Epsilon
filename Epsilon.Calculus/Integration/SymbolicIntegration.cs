@@ -23,7 +23,8 @@ public static class SymbolicIntegrationExtensions
 
         /// <summary>
         /// An antiderivative by <paramref name="variable"/>, simplified, without the constant of
-        /// integration: its derivative is the expression wherever that is defined. Other variables
+        /// integration: its derivative is the expression wherever that is continuous. A piecewise
+        /// expression is integrated case by case, without jumps where the cases meet. Other variables
         /// are constants. Exponents stay exact, 1/x gives <c>ln(abs(x))</c>, and the integral of
         /// <c>nthroot(x, 3)</c> is <c>3/4 x nthroot(x, 3)</c>, real for x &lt; 0 as well.
         /// </summary>
@@ -68,8 +69,9 @@ public static class SymbolicIntegrationExtensions
         /// rule; and where the whole is neither, each term.
         /// </remarks>
         /// <exception cref="NotSupportedException">
-        /// No antiderivative was found, or the imaginary unit is inside a function whose real and
-        /// imaginary parts aren't written, as in atan(x + i).
+        /// No antiderivative was found, the imaginary unit is inside a function whose real and
+        /// imaginary parts aren't written, as in atan(x + i), or the points where the cases of a
+        /// piecewise expression meet, or their order, aren't known.
         /// </exception>
         public Expr Integrate(string variable)
         {
@@ -77,6 +79,11 @@ public static class SymbolicIntegrationExtensions
             ArgumentNullException.ThrowIfNull(variable);
 
             Expr simplified = expr.Simplify();
+            if (Cases.In(simplified, variable))
+                return Cases.Integrals(simplified, variable) is { } integrals
+                    ? IntegrationTable.FoldNegations(Cases.Joined(integrals, variable).Simplify())
+                    : throw new NotSupportedException($"No antiderivative of {expr.Print()} by {variable} was found: where its cases meet, or in what order, isn't known.");
+
             bool parted = true;
             return (ImaginaryInside(simplified, variable) ? Complex(simplified, variable, ref parted) : IntegrationTable.Antiderivative(simplified, variable))
                 ?? throw new NotSupportedException(parted

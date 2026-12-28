@@ -9,7 +9,7 @@ internal sealed partial class IntegrationTable(string variable, int depth = 0, i
     public static Expr? Antiderivative(Expr simplified, string variable) =>
         new IntegrationTable(variable).Integrate(simplified)?.Simplify() is { } integral ? FoldNegations(integral) : null;
 
-    private static Expr FoldNegations(Expr e) => e switch
+    public static Expr FoldNegations(Expr e) => e switch
     {
         Negate { Argument: Divide { Numerator: Constant c } quotient } => new Divide(new Constant(-c.Value), FoldNegations(quotient.Denominator)),
         _ when e.Children.Length > 0 => e.WithChildren([.. e.Children.Select(FoldNegations)]),
