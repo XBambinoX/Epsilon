@@ -62,7 +62,7 @@ internal sealed class Gruntz(string variable)
     private Limit ByCases(Expr e)
     {
         var limits = new List<Limit?>();
-        Expr value = Cases.Each(Settled(e), variable, part =>
+        Expr value = Cases.Each(Cases.Settled(e, variable, SignAtInfinity), variable, part =>
         {
             Limit? limit = Cases.IsUndefined(part) ? null : AtInfinity(part.Simplify());
             limits.Add(limit);
@@ -76,40 +76,13 @@ internal sealed class Gruntz(string variable)
         return limits[0]!.Kind == LimitKind.Finite ? Limit.Finite(value.Simplify()) : limits[0]!;
     }
 
-    // e with the cases that hold for every x large enough.
-    private Expr Settled(Expr e)
-    {
-        if (e is not Piecewise cases || !cases.Branches.Any(branch => branch.Conditions.Any(condition => Cases.Depends(condition, variable))))
-            return e.DependsOn(variable) ? e.MapChildren(Settled) : e;
-
-        // Of no matter where another condition of the same branch fails.
-        NotSupportedException? unknown = null;
-        Expr taken = Cases.Taken(cases, variable, condition =>
-        {
-            try
-            {
-                Expr difference = Settled(condition.Left - condition.Right);
-                if (Cases.IsUndefined(difference) || !IsReal(difference))
-                    return null;
-
-                int sign = SignOf(difference.Simplify());
-                return Cases.Holds(condition.Comparison, sign <= 0, sign >= 0);
-            }
-            catch (NotSupportedException failure)
-            {
-                unknown ??= failure;
-                return null;
-            }
-        });
-
-        return unknown is not null && Cases.HasUndefined(taken) ? throw unknown : Settled(taken);
-    }
+    // The sign of e for every x large enough, null where it isn't real.
+    public int? SignAtInfinity(Expr e) => IsReal(e) ? SignOf(e.Simplify()) : null;
 
     // The sign doesn't tell: that of sqrt(-x) - x^2 is that of -x^2.
     private bool IsReal(Expr e) => ComplexParts.HasImaginaryUnit(e) || e.GetVariables().Any(name => name != variable) || new[] { 16, 24, 32, 40 }.Any(k =>
         !double.IsNaN(e.Evaluate((variable, Math.Pow(2, k)))) || e.EvaluateComplex((variable, Math.Pow(2, k))).Imaginary is 0 or double.NaN);
 
-    // The sign of e for every x large enough.
     private int SignOf(Expr e)
     {
         if (!e.DependsOn(variable))

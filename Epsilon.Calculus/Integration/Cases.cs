@@ -128,7 +128,7 @@ internal static class Cases
     private static Piecewise? First(IEnumerable<Expr> parts, Func<Expr, Piecewise?> find) =>
         parts.Select(find).FirstOrDefault(found => found is not null);
 
-    public static bool HasUndefined(Expr e) => e.Equals(Undefined) || e.Children.Any(HasUndefined);
+    private static bool HasUndefined(Expr e) => e.Equals(Undefined) || e.Children.Any(HasUndefined);
 
     public static bool IsUndefined(Expr e) => e.Equals(Undefined) || e is not Piecewise && e.Children.Any(IsUndefined);
 
@@ -208,7 +208,7 @@ internal static class Cases
         return First(sides, side => Changing(side, variable)) ?? piecewise;
     }
 
-    public static bool Depends(Condition condition, string variable) => condition.Left.DependsOn(variable) || condition.Right.DependsOn(variable);
+    private static bool Depends(Condition condition, string variable) => condition.Left.DependsOn(variable) || condition.Right.DependsOn(variable);
 
     private static IntervalSet? Solved(Condition condition, Comparison comparison, string variable, Expr? from, Expr? to)
     {
@@ -276,7 +276,7 @@ internal static class Cases
             interval.Upper is { } upper ? Place(upper, ends)!.Value.Index : ends.Count - 1))];
 
     // Null where a side has no value, and so left <= right and left >= right both fail.
-    public static bool? Holds(Comparison comparison, bool atMost, bool atLeast) => !atMost && !atLeast ? null : comparison switch
+    private static bool? Holds(Comparison comparison, bool atMost, bool atLeast) => !atMost && !atLeast ? null : comparison switch
     {
         Comparison.Equal => atMost && atLeast,
         Comparison.NotEqual => !(atMost && atLeast),
@@ -288,7 +288,7 @@ internal static class Cases
 
     // What the cases are where the conditions on the variable hold or fail as told; the other
     // conditions stay.
-    public static Expr Taken(Piecewise cases, string variable, Func<Condition, bool?> holds)
+    private static Expr Taken(Piecewise cases, string variable, Func<Condition, bool?> holds)
     {
         var branches = new List<PiecewiseBranch>();
         foreach (var (value, conditions) in cases.Branches)
@@ -305,6 +305,32 @@ internal static class Cases
         }
 
         return branches.Count == 0 ? cases.Otherwise ?? Undefined : new Piecewise(branches, cases.Otherwise);
+    }
+
+    // e with the cases that hold where sign tells the signs of left - right for their conditions,
+    // null for one without a value.
+    public static Expr Settled(Expr e, string variable, Func<Expr, int?> sign)
+    {
+        if (e is not Piecewise cases || !cases.Branches.Any(branch => branch.Conditions.Any(condition => Depends(condition, variable))))
+            return e.DependsOn(variable) ? e.MapChildren(child => Settled(child, variable, sign)) : e;
+
+        // Of no matter where another condition of the same branch fails.
+        NotSupportedException? unknown = null;
+        Expr taken = Taken(cases, variable, condition =>
+        {
+            try
+            {
+                Expr difference = Settled(condition.Left - condition.Right, variable, sign);
+                return !IsUndefined(difference) && sign(difference) is { } known ? Holds(condition.Comparison, known <= 0, known >= 0) : null;
+            }
+            catch (NotSupportedException failure)
+            {
+                unknown ??= failure;
+                return null;
+            }
+        });
+
+        return unknown is not null && HasUndefined(taken) ? throw unknown : Settled(taken, variable, sign);
     }
 
     // The limit at an end of the stretch, null where it isn't a finite real number, and whether

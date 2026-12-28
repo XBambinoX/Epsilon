@@ -10,6 +10,7 @@ of something that vanishes there, they are fractions, as in a Puiseux series.
 [The terms](#the-terms) -
 [Poles: Laurent series](#poles-laurent-series) -
 [Roots: Puiseux series](#roots-puiseux-series) -
+[Functions given by cases](#functions-given-by-cases) -
 [Symbols](#symbols) -
 [What has no series](#what-has-no-series) -
 [How it works](#how-it-works)
@@ -105,6 +106,20 @@ of the side it is real on, if that is the right one:
 ```csharp
 ExprParser.Parse("acosh(x)").Series("x", 1, 2).Print();
 // sqrt(2) * (x - 1)^(1/2) - (sqrt(2) / 12) * (x - 1)^(3/2) + O((x - 1)^(5/2))
+```
+
+## Functions given by cases
+
+Of a [piecewise](../../Epsilon.Core/docs/expressions.md#cases) expression, the case that holds
+next to the point is expanded, on the right side where two meet:
+
+```csharp
+ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3).Print();   // x^2 + O(x^4)
+
+var joined = ExprParser.Parse("piecewise(-x, x < 0, sin(x))").Series("x", 0, 3);
+
+joined.Print();      // x - x^3 / 6 + O(x^4)
+joined.RightSided;   // True
 ```
 
 ## Symbols

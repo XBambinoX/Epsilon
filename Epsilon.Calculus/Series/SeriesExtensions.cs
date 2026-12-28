@@ -27,6 +27,8 @@ public static class SeriesExtensions
         /// at the point, the series starts at a negative power, 1/sin(x) at 0 with 1/x, and where
         /// it has a root of a part that vanishes there, the powers are fractions, sqrt(x + x^2)
         /// with x^(1/2); such a series may hold only for x &gt; a (see <see cref="Series.RightSided"/>).
+        /// Of a piecewise expression, the case that holds next to the point is taken, on the right
+        /// where two meet.
         /// </summary>
         /// <exception cref="ArgumentException">The point depends on the variable.</exception>
         /// <exception cref="NotSupportedException">
@@ -42,11 +44,34 @@ public static class SeriesExtensions
             if (point.DependsOn(variable))
                 throw new ArgumentException($"The point {point.Print()} depends on {variable}.", nameof(point));
 
-            Expr at = point.Simplify();
-            Expansion expansion = new SeriesExpander(variable, at).Expand(expr.Simplify(), degree + 1);
+            Expr at = point.Simplify(), f = expr.Simplify();
+            bool oneCase = true;
+            if (Cases.In(f, variable))
+            {
+                Expr right = Beside(f, variable, at, 1);
+                oneCase = right.Equals(Beside(f, variable, at, -1));
+                f = Cases.IsUndefined(right) ? throw new NotSupportedException($"{f.Print()} isn't defined on the right of {variable} = {at.Print()}.") : right;
+            }
+
+            Expansion expansion = new SeriesExpander(variable, at).Expand(f, degree + 1);
             var terms = expansion.Terms.Where(term => term.Key <= degree).Select(term => (term.Key, SeriesExpander.Tidy(term.Value))).ToList();
             Rational order = expansion.Terms.Keys.FirstOrDefault(exponent => exponent > degree, degree + 1);
-            return new Series(variable, at, terms, order < degree + 1 ? order : degree + 1, expansion.RightSided);
+            return new Series(variable, at, terms, order < degree + 1 ? order : degree + 1, expansion.RightSided || !oneCase);
+        }
+    }
+
+    // With the cases that hold next to the point on one side.
+    private static Expr Beside(Expr f, string variable, Expr point, int side)
+    {
+        Expr beside = point + side / new Variable(variable);
+        var signs = new Gruntz(variable);
+        try
+        {
+            return Cases.Settled(f, variable, difference => signs.SignAtInfinity(difference.Substitute(variable, beside))).Simplify();
+        }
+        catch (NotSupportedException e)
+        {
+            throw new NotSupportedException($"Which case of {f.Print()} holds next to {variable} = {point.Print()} isn't known: {e.Message}", e);
         }
     }
 }

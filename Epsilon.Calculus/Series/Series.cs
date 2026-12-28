@@ -36,8 +36,8 @@ public sealed class Series
 
     /// <summary>
     /// Whether the series holds only for x &gt; a: a power that isn't an integer, a root, abs or
-    /// sign of a part that vanishes at a was taken. sqrt(x) at 0 is x^(1/2) there, and sqrt(x^2)
-    /// is x.
+    /// sign of a part that vanishes at a was taken, or another case of a piecewise expression
+    /// holds for x &lt; a. sqrt(x) at 0 is x^(1/2) there, and sqrt(x^2) is x.
     /// </summary>
     public bool RightSided { get; }
 

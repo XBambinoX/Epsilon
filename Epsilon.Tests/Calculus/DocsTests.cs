@@ -170,7 +170,8 @@ public class CalculusReadmeExamplesTests
         Shown.Equal(3.3333333333333353, ExprParser.Parse("piecewise(x^2, x < 1, 3)").Integrate(0, 2));
         Assert.Equal("10/3", ExprParser.Parse("piecewise(x^2, x < 1, 3)").IntegrateExact("x", 0, 2).Print());
         Assert.Equal("piecewise(x^3 / 3, x < 1, 3x - 8/3)", Integral("piecewise(x^2, x < 1, 3)"));
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3));
+        Assert.Equal("0", ExprParser.Parse("piecewise(x^2, x < 1, 3)").Limit("x", 0).Print());
+        Assert.Equal("x^2 + O(x^4)", ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3).Print());
         Assert.Equal("abs(x)", Integral("sign(x)"));
         Assert.NotNull(ExprParser.Parse("max(x, 0)").Integrate("x"));
         Assert.Equal("x * floor(x) - (floor(x) + 1) * floor(x) / 2", Integral("floor(x)"));
@@ -1013,6 +1014,17 @@ public class CalculusSeriesDocTests
     }
 
     [Fact]
+    public void Functions_given_by_cases()
+    {
+        Assert.Equal("x^2 + O(x^4)", Printed("piecewise(x^2, x < 1, 3)", "0", 3));
+
+        var joined = ExprParser.Parse("piecewise(-x, x < 0, sin(x))").Series("x", 0, 3);
+
+        Assert.Equal("x - x^3 / 6 + O(x^4)", joined.Print());
+        Assert.True(joined.RightSided);
+    }
+
+    [Fact]
     public void Symbols()
     {
         Assert.Equal("1 + a * x + a^2 * x^2 / 2 + O(x^3)", Printed("exp(a*x)", "0", 2));
@@ -1253,7 +1265,7 @@ public class CalculusLimitationsDocTests
     [Fact]
     public void Series()
     {
-        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x^2, x < 1, 3)").Series("x", 0, 3));
+        Assert.Throws<NotSupportedException>(() => ExprParser.Parse("piecewise(x, n > 0, x^2)").Series("x", 0, 3));
         foreach (string expr in new[] { "ln(x)", "x*ln(x)", "exp(1/x)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(expr).Series("x", 0, 3));
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("asin(x)").Series("x", 1, 3));

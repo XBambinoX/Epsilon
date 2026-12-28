@@ -117,6 +117,9 @@ public class SeriesTests
     [InlineData("sqrt(x + x^2)", "0", 2)]
     [InlineData("cosh(x)/(1 + x^2)", "2", 4)]
     [InlineData("2^x*sec(x)", "0", 4)]
+    [InlineData("piecewise(-x, x < 0, sin(x))", "0", 4)]
+    [InlineData("exp(piecewise(x^2, x < 1, 1))", "1/2", 3)]
+    [InlineData("x*piecewise(sqrt(x), x > 0, 1)", "0", 2)]
     public void The_remainder_is_of_the_order(string expr, string point, int degree)
     {
         var f = ExprParser.Parse(expr);
@@ -155,6 +158,29 @@ public class SeriesTests
         Assert.Equal("t - t^3 / 6 + O(t^4)", ExprParser.Parse("sin(t)").Series(0, 3).Print());
         Assert.Throws<InvalidOperationException>(() => ExprParser.Parse("x*y").Series(0, 3));
     }
+
+    // On the right where two cases meet.
+    [Theory]
+    [InlineData("piecewise(x^2, x < 1, 3)", "0", "x^2 + O(x^3)", false)]
+    [InlineData("piecewise(x^2, x < 1, 3)", "1", "3 + O((x - 1)^3)", true)]
+    [InlineData("piecewise(sin(x)/x, x != 0, 1)", "0", "1 - x^2 / 6 + O(x^3)", false)]
+    [InlineData("piecewise(-x, x < 0, x)^2", "0", "x^2 + O(x^3)", false)]
+    [InlineData("piecewise(1/x, x > 0)", "0", "x^-1 + O(x^3)", true)]
+    [InlineData("piecewise(x, x < a, 3)", "a", "3 + O((x - a)^3)", true)]
+    [InlineData("piecewise(1, n > 0, 2)*x", "0", "x * piecewise(1, n > 0, 2) + O(x^3)", false)]
+    public void The_case_next_to_the_point(string expr, string point, string series, bool rightSided)
+    {
+        var s = Of(expr, point, 2);
+        Assert.Equal(series, s.Print());
+        Assert.Equal(rightSided, s.RightSided);
+    }
+
+    [Theory]
+    [InlineData("piecewise(x, x < 0)", "0", "piecewise(x, x < 0) isn't defined on the right of x = 0.")]
+    [InlineData("piecewise(x, x < a, 3)", "0", "Which case of piecewise(x, x < a, 3) holds next to x = 0 isn't known: The sign of -a isn't known.")]
+    [InlineData("piecewise(x, n > 0, x^2)", "0", "piecewise(x, n > 0, x^2) has no series at x = 0.")]
+    public void Without_a_case_to_take_throws(string expr, string point, string message) =>
+        Assert.Equal(message, Assert.Throws<NotSupportedException>(() => Of(expr, point, 2)).Message);
 
     // A logarithm of x, an essential singularity, a branch point with nothing real on the right,
     // a pole of atanh, atan of a pole, a root that isn't real, a jump, a denominator that is 0,

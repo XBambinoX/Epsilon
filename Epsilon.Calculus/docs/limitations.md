@@ -123,8 +123,8 @@ is updated with it. The expressions have
   pi/2 - sqrt(2) (1 - x)^(1/2) + ... there.
 - **A coefficient with a symbol in it is taken as other than 0**: `1/(x - a)` at 0 starts with
   -1/a, which doesn't hold for a = 0.
-- **Piecewise expressions have no series yet**: `piecewise(x^2, x < 1, 3)` at 0 throws
-  `NotSupportedException`, though it is x^2 there.
+- **No series where a symbol decides the case**: `piecewise(x, n > 0, x^2)` at 0 throws
+  `NotSupportedException`.
 - **A point given as a double is its decimal**, as for the core's numbers: `tan(x)` at
   `Math.PI / 2` is expanded at 15707963267949/10000000000000, without its pole.
 
