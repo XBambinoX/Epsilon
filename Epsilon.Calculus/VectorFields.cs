@@ -106,10 +106,12 @@ public static class VectorFieldExtensions
                 rest = Fixed(rest, names.Take(k)) is { } free && Vanishes(rest - free, names) != false ? free : throw new NotSupportedException(
                     $"What {field[k].Print()} adds to the potential by {names[k]} isn't found free of {string.Join(", ", names.Take(k))}.");
 
-            potential = (potential + rest.Integrate(names[k])).Simplify();
+            potential = (potential + SymbolicIntegrationExtensions.General(rest, names[k])).Simplify();
         }
 
-        return potential;
+        return names.Any(name => Cases.In(potential, name))
+            ? potential
+            : SymbolicPowers.WithExceptions(potential, names, at => field.Map(at).Potential(names));
     }
 
     // Whether e is 0: true or false where it simplifies to 0 or is told by its values at a few
@@ -146,7 +148,7 @@ public static class VectorFieldExtensions
             try
             {
                 fixedAt = fixedAt.Simplify();
-                if (double.IsFinite(fixedAt.Evaluate([.. fixedAt.GetVariables().Select(name => (name, 0.5))])))
+                if (!PowerOfZero(fixedAt) && double.IsFinite(fixedAt.Evaluate([.. fixedAt.GetVariables().Select(name => (name, 0.5))])))
                     return fixedAt;
             }
             catch (Exception error) when (error is ArithmeticException or InvalidOperationException)
@@ -156,6 +158,9 @@ public static class VectorFieldExtensions
 
         return null;
     }
+
+    // 0^n, which is 0 or infinite by the sign of n.
+    private static bool PowerOfZero(Expr e) => e is Power { Base: Constant { Value.IsZero: true } } || e.Children.Any(PowerOfZero);
 
     private static string[] CheckedNames(Vector<Expr> field, IReadOnlyList<string> variables)
     {

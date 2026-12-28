@@ -594,6 +594,7 @@ public class CalculusSymbolicIntegrationDocTests
         Assert.Equal("t^3 / 3", ExprParser.Parse("t^2").Integrate().Print());
         Assert.Equal("-cos(a * x) / a", Integral("sin(a*x)"));
         Assert.Equal("x * y^2 / 2", ExprParser.Parse("x*y").Integrate("y").Print());
+        Assert.Equal("piecewise(x^(n + 1) / (n + 1), n != -1, ln(abs(x)))", Integral("x^n"));
     }
 
     [Fact]
@@ -932,6 +933,7 @@ public class CalculusExactIntegrationDocTests
     {
         Assert.Equal("exp(c) / c - 1 / c", Integral("exp(c*x)", 0, 1));
         Assert.Equal("c^3 / 3", Integral("x^2", 0, new Variable("c")));
+        Assert.Equal("piecewise(3^(n + 1) / (n + 1) - 2^(n + 1) / (n + 1), n != -1, ln(3/2))", Integral("x^n", 2, 3));
         Assert.Equal("2 * i", Integral("exp(i*x)", 0, Expr.PI));
         Assert.Equal("The integral of 1 / x from 1 to c isn't found: whether its antiderivative ln(abs(x)) is undefined or jumps between the limits depends on c.",
             Fails<NotSupportedException>("1/x", 1, new Variable("c")));
@@ -1199,6 +1201,9 @@ public class CalculusLimitationsDocTests
         Assert.InRange(ExprParser.Parse("1/(x^4 + x + 1)").Integrate("x").Print().Length, 2500, 3500);
         Assert.NotNull(ExprParser.Parse("1/(x^2 + pi)").Integrate("x"));
         Assert.NotNull(ExprParser.Parse("1/(sqrt(2) + cos(x))").Integrate("x"));
+
+        Assert.Equal("exp(a * x) / a", ExprParser.Parse("exp(a*x)").Integrate("x").Print());
+        Assert.Equal("x^(sin(n) + 1) / (sin(n) + 1)", ExprParser.Parse("x^sin(n)").Integrate("x").Print());
 
         foreach (string integrand in new[] { "x*floor(x)", "floor(x)^2", "floor(x^2)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));

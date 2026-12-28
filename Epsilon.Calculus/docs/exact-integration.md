@@ -231,6 +231,7 @@ antiderivative is continuous everywhere:
 ```csharp
 ExprParser.Parse("exp(c*x)").IntegrateExact("x", 0, 1).Print();               // exp(c) / c - 1 / c
 ExprParser.Parse("x^2").IntegrateExact("x", 0, new Variable("c")).Print();    // c^3 / 3
+ExprParser.Parse("x^n").IntegrateExact("x", 2, 3).Print();                    // piecewise(3^(n + 1) / (n + 1) - 2^(n + 1) / (n + 1), n != -1, ln(3/2))
 ExprParser.Parse("exp(i*x)").IntegrateExact("x", 0, Expr.PI).Print();        // 2 * i
 ```
 

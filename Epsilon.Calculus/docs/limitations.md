@@ -29,6 +29,9 @@ is updated with it. The expressions have
   irrational coefficients Bioche's rules and t = tan(x/2) give long antiderivatives with nested
   radicals that the simplifier doesn't denest: `1/(sqrt(2) + cos(x))^2` gives about 700
   characters, and its limits at pi aren't found, so `IntegrateExact` over pi throws.
+- **A divisor with a symbol in it is taken as other than 0**: `exp(a*x)` gives exp(a x) / a, which
+  doesn't hold for a = 0. Only the power rule has a case for it, as in `x^n`, and only where the
+  equation for the exponent is solved: `x^sin(n)` has none for sin(n) = -1.
 - **floor, ceiling and round are integrated only alone and of linear arguments**: `x*floor(x)`,
   `floor(x)^2` and `floor(x^2)` throw `NotSupportedException`. Their definite integrals are
   [numbers](numeric-integration.md#kinks-jumps-and-peaks) all the same.

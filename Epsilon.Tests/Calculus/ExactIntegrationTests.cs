@@ -329,6 +329,12 @@ public class ExactIntegrationTests
         Assert.Equal(integral, Integral(expr, a, b).Print());
 
     [Theory]
+    [InlineData("x^n", "2", "3", "piecewise(3^(n + 1) / (n + 1) - 2^(n + 1) / (n + 1), n != -1, ln(3/2))")]
+    [InlineData("(2*x + 1)^n", "1", "2", "piecewise(5^(n + 1) / (2n + 2) - 3^(n + 1) / (2n + 2), n != -1, ln(5/3) / 2)")]
+    public void A_power_with_a_symbol_has_a_case_of_its_own_for_the_logarithm(string expr, string a, string b, string integral) =>
+        Assert.Equal(integral, Integral(expr, a, b).Print());
+
+    [Theory]
     [InlineData("1/(x + c)", "0", "1", "c")]
     [InlineData("1/x", "1", "c", "c")]
     public void Where_the_antiderivative_is_undefined_depends_on_another_variable_throws(string expr, string a, string b, string symbol)

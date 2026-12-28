@@ -255,6 +255,42 @@ public class SymbolicIntegrationTests
         Assert.Equal("t * sin(x)", ExprParser.Parse("sin(x)").Integrate("t").Print());
     }
 
+    [Theory]
+    [InlineData("x^n", "piecewise(x^(n + 1) / (n + 1), n != -1, ln(abs(x)))")]
+    [InlineData("1/x^n", "piecewise(x^(-n + 1) / (-n + 1), n != 1, ln(abs(x)))")]
+    [InlineData("x^(2*n)", "piecewise(x^(2n + 1) / (2n + 1), n != -1/2, ln(abs(x)))")]
+    [InlineData("(a*x + b)^n", "piecewise((a * x + b)^(n + 1) / (a * (n + 1)), n != -1, ln(abs(a * x + b)) / a)")]
+    [InlineData("x*(x^2 + 1)^n", "piecewise((x^2 + 1)^(n + 1) / (2 * (n + 1)), n != -1, ln(x^2 + 1) / 2)")]
+    [InlineData("sin(x)^n*cos(x)", "piecewise(sin(x)^(n + 1) / (n + 1), n != -1, ln(abs(sin(x))))")]
+    [InlineData("x^n*(x^2 + 1)",
+        "piecewise(x^(n + 1) / (n + 1) + x^(n + 3) / (n + 3), n != -1 & n != -3, x^2 / 2 + ln(abs(x)), n = -1, ln(abs(x)) - 1 / (2x^2))")]
+    [InlineData("x^(n^2 - 2)", "piecewise(x^(n^2 - 1) / (n^2 - 1), n != -1 & n != 1, ln(abs(x)))")]
+    [InlineData("x^a*x^b", "piecewise(x^(a + b + 1) / (a + b + 1), a + b != -1, ln(abs(x)))")]
+    [InlineData("x^(a*n)/x", "piecewise(x^(a * n) / (a * n), a != 0 & n != 0, ln(abs(x)))")]
+    [InlineData("nthroot(x, 3)^n", "piecewise(3nthroot(x, 3)^(n + 3) / (n + 3), n != -3, ln(abs(nthroot(x, 3)^3)))")]
+    [InlineData("exp(a*x)", "exp(a * x) / a")]
+    [InlineData("a^x", "a^x / ln(a)")]
+    public void Where_the_power_rule_with_a_symbol_divides_by_0_is_a_case_of_its_own(string integrand, string integral) =>
+        Assert.Equal(integral, Integral(integrand));
+
+    [Theory]
+    [InlineData("x^n*ln(x)")]
+    [InlineData("x^2*(x + 1)^n")]
+    [InlineData("(x^n + 1)^2")]
+    [InlineData("x^(n^2 - 2)")]
+    [InlineData("x^(a*n)/x + (x + a)^(n + 1/2)")]
+    [InlineData("x*(2*x + 1)^(n + a)")]
+    public void Powers_with_a_symbol_agree_with_the_numeric_integral(string integrand)
+    {
+        Expr f = ExprParser.Parse(integrand), antiderivative = f.Integrate("x");
+        foreach (double a in new[] { 0, 2 })
+        {
+            foreach (double n in new[] { -5, -4, -3, -2, -1.5, -1, -0.5, 0, 1, 1.7 })
+                Assert.Equal(f.Substitute("n", n).Substitute("a", a).Integrate("x", 0.5, 2),
+                    antiderivative.Evaluate(("x", 2), ("n", n), ("a", a)) - antiderivative.Evaluate(("x", 0.5), ("n", n), ("a", a)), 1e-9);
+        }
+    }
+
     [Fact]
     public void Without_a_name_the_only_variable()
     {

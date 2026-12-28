@@ -113,7 +113,7 @@ internal static class Cases
     // integrated as piecewise(x^2 / 2, n > 0, x).
     public static Expr Each(Expr e, string variable, Func<Expr, Expr> map)
     {
-        if (Outermost(e, variable) is not { } cases)
+        if (Outermost(e, variable) is not { } cases || Changing(e, variable) is not null)
             return map(e);
 
         Expr Of(Expr value) => Each(Breakpoints.Replaced(e, cases, value), variable, map);

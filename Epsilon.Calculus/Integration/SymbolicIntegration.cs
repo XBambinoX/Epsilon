@@ -25,8 +25,9 @@ public static class SymbolicIntegrationExtensions
         /// An antiderivative by <paramref name="variable"/>, simplified, without the constant of
         /// integration: its derivative is the expression wherever that is continuous. A piecewise
         /// expression is integrated case by case, without jumps where the cases meet. Other variables
-        /// are constants. Exponents stay exact, 1/x gives <c>ln(abs(x))</c>, and the integral of
-        /// <c>nthroot(x, 3)</c> is <c>3/4 x nthroot(x, 3)</c>, real for x &lt; 0 as well.
+        /// are constants, and <c>x^n</c> has a case of its own for n = -1. Exponents stay exact, 1/x
+        /// gives <c>ln(abs(x))</c>, and the integral of <c>nthroot(x, 3)</c> is
+        /// <c>3/4 x nthroot(x, 3)</c>, real for x &lt; 0 as well.
         /// </summary>
         /// <remarks>
         /// The rules: sums and constant factors; powers of a linear expression, and real roots of
@@ -78,18 +79,25 @@ public static class SymbolicIntegrationExtensions
             ArgumentNullException.ThrowIfNull(expr);
             ArgumentNullException.ThrowIfNull(variable);
 
-            Expr simplified = expr.Simplify();
-            if (Cases.In(simplified, variable))
-                return ByCases(simplified, variable)
-                    ?? throw new NotSupportedException($"No antiderivative of {expr.Print()} by {variable} was found: where its cases meet, or in what order, isn't known.");
-
-            bool parted = true;
-            return (ImaginaryInside(simplified, variable) ? Complex(simplified, variable, ref parted) : IntegrationTable.Antiderivative(simplified, variable))
-                ?? Unfolded(simplified, variable)
-                ?? throw new NotSupportedException(parted
-                    ? $"No antiderivative of {expr.Print()} by {variable} was found."
-                    : $"No antiderivative of {expr.Print()} by {variable} was found: the imaginary unit is integrated only where the integrand splits into real and imaginary parts or is a power of a linear expression.");
+            Expr integral = General(expr, variable);
+            return Cases.In(integral, variable) ? integral : SymbolicPowers.WithExceptions(integral, [variable], at => at(expr).Integrate(variable));
         }
+    }
+
+    // Without the cases of their own for the values of symbols that the power rule leaves out.
+    internal static Expr General(Expr expr, string variable)
+    {
+        Expr simplified = expr.Simplify();
+        if (Cases.In(simplified, variable))
+            return ByCases(simplified, variable)
+                ?? throw new NotSupportedException($"No antiderivative of {expr.Print()} by {variable} was found: where its cases meet, or in what order, isn't known.");
+
+        bool parted = true;
+        return (ImaginaryInside(simplified, variable) ? Complex(simplified, variable, ref parted) : IntegrationTable.Antiderivative(simplified, variable))
+            ?? Unfolded(simplified, variable)
+            ?? throw new NotSupportedException(parted
+                ? $"No antiderivative of {expr.Print()} by {variable} was found."
+                : $"No antiderivative of {expr.Print()} by {variable} was found: the imaginary unit is integrated only where the integrand splits into real and imaginary parts or is a power of a linear expression.");
     }
 
     private static Expr? ByCases(Expr e, string variable) => Cases.Integrals(e, variable) is { } integrals

@@ -21,6 +21,13 @@ ExprParser.Parse("sin(a*x)").Integrate("x").Print();   // -cos(a * x) / a
 ExprParser.Parse("x*y").Integrate("y").Print();        // x * y^2 / 2
 ```
 
+A power with a symbol in the exponent has a case of its own where the power rule would divide by
+0. Any other divisor with a symbol, as a above, is taken as other than 0:
+
+```csharp
+ExprParser.Parse("x^n").Integrate("x").Print();   // piecewise(x^(n + 1) / (n + 1), n != -1, ln(abs(x)))
+```
+
 ## Exact results
 
 Exponents stay exact fractions, 1/x gives the logarithm of the absolute value, valid on both

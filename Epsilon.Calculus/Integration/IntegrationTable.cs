@@ -135,7 +135,7 @@ internal sealed partial class IntegrationTable(string variable, int depth, int p
                 return new Ln(new Abs(b)) / slope;
 
             Expr raised = (e + 1).Simplify();
-            return raised.Evaluate() < 0
+            return raised.GetVariables().Count == 0 && raised.Evaluate() < 0
                 ? 1 / (raised * slope * new Power(b, (-raised).Simplify()))
                 : new Power(b, raised) / (raised * slope);
         }
@@ -164,7 +164,7 @@ internal sealed partial class IntegrationTable(string variable, int depth, int p
     // where u^(1 + m/n) would be NaN for u < 0; for m < 0, u nthroot(u, n)^m is nthroot(u, n)^(n + m).
     private Expr? RootPower(NthRoot root, Expr m)
     {
-        if (root.Degree is not Constant { Value: { IsInteger: true, Sign: > 0 } } n || Slope(root.Argument) is not { } a)
+        if (root.Degree is not Constant { Value: { IsInteger: true, Sign: > 0 } } n || Slope(root.Argument) is not { } a || m.GetVariables().Count > 0)
             return null;
 
         Expr u = root.Argument;

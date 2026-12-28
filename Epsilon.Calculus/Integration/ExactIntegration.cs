@@ -224,6 +224,12 @@ public static class ExactIntegrationExtensions
             if (Cases.In(antiderivative, variable) && Unfolded() is { } unfolded)
                 return unfolded;
 
+            return Cases.Each(antiderivative, variable, part => Difference(part, low, high, sign, numeric));
+        }
+
+        // F(b) - F(a) less the jumps of F between them.
+        private Expr Difference(Expr antiderivative, Bound low, Bound high, int sign, bool numeric)
+        {
             var parts = Parts(antiderivative);
             var symbols = parts.SelectMany(part => part.GetVariables()).Where(name => name != variable)
                 .Concat(numeric || parts.Count == 0 ? [] : new[] { a.Exact, b.Exact }.OfType<Expr>().SelectMany(end => end.GetVariables()))

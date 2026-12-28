@@ -136,6 +136,12 @@ public class LineIntegralTests
             Assert.Equal(0, (phi.Differentiate(names[i]) - f[i]).Evaluate([.. names.Select((name, k) => (name, 0.3 + 0.2 * k)), ("a", 1.5)]), 1e-12);
     }
 
+    [Theory]
+    [InlineData("[x^n, y^n]", "piecewise(x^(n + 1) / (n + 1) + y^(n + 1) / (n + 1), n != -1, ln(abs(x)) + ln(abs(y)))")]
+    [InlineData("[y*(x*y)^n, x*(x*y)^n]", "piecewise((x * y)^(n + 1) / (n + 1), n != -1, ln(abs(x)) + ln(abs(y)))")]
+    public void A_potential_of_powers_with_a_symbol(string field, string potential) =>
+        Assert.Equal(potential, Vector<Expr>.Parse(field).Potential("x", "y").Print());
+
     [Fact]
     public void The_work_of_a_gradient_is_the_difference_of_its_potential()
     {
