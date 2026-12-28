@@ -224,7 +224,21 @@ public static class ExactIntegrationExtensions
             if (Cases.In(antiderivative, variable) && Unfolded() is { } unfolded)
                 return unfolded;
 
-            return Cases.Each(antiderivative, variable, part => Difference(part, low, high, sign, numeric));
+            try
+            {
+                return Cases.Each(antiderivative, variable, part => Difference(part, low, high, sign, numeric));
+            }
+            catch (NotSupportedException e) when (e.InnerException?.InnerException is Gruntz.UnknownSign && Unsigned(antiderivative) is { } unsigned)
+            {
+                return Cases.Each(unsigned, variable, part => Difference(part, low, high, sign, numeric));
+            }
+        }
+
+        // An integrand that is the same for a and -a has the integral for abs(a), whose sign is known.
+        private Expr? Unsigned(Expr antiderivative)
+        {
+            var even = f.GetVariables().Where(name => name != variable && f.Substitute(name, -new Variable(name)).Simplify().Equals(f)).ToList();
+            return even.Count == 0 ? null : even.Aggregate(antiderivative, (e, name) => e.Substitute(name, new Abs(new Variable(name))));
         }
 
         // F(b) - F(a) less the jumps of F between them.
@@ -370,7 +384,18 @@ public static class ExactIntegrationExtensions
         }
 
         private List<Expr> Parts(Expr e) =>
-            [.. Breakpoints.SingularParts(e, variable, double.NaN, double.NaN).Where(part => part.DependsOn(variable))];
+            [.. Breakpoints.SingularParts(e, variable, double.NaN, double.NaN).Where(part => part.DependsOn(variable) && !IsNeverZero(part))];
+
+        // x^2 + a^2 and products and powers of such, with symbols other than 0.
+        private bool IsNeverZero(Expr e)
+        {
+            if (e is Multiply or Sqrt or Power { Exponent: Constant })
+                return e.Children.All(part => !part.DependsOn(variable) || IsNeverZero(part));
+
+            var terms = new List<Expr>();
+            Terms(e, negated: false, terms);
+            return terms.All(term => SymbolicSign.Of(term) == 1) && terms.Any(term => !term.DependsOn(variable));
+        }
 
         // The integrand is real or not all the way between the points where it is undefined.
         private void CheckReal(Bound low, Bound high)

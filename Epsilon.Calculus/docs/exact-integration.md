@@ -124,12 +124,13 @@ ExprParser.Parse("exp(-x^2) + exp(-x)").IntegrateExact("x", 0, inf).Print();    
 | `ln(x)/(1 - x)`, `ln(x)/(1 + x)`, `ln(1 + x)/x`, `ln(1 - x)/x` | 0, 1 | -pi^2/6, -pi^2/12, pi^2/12, -pi^2/6 |
 | `ln(sin(x))`, `ln(cos(x))` | 0, pi/2 | -pi ln(2)/2, and ln(sin(x)) over [0, pi] twice that |
 
-The coefficients a and k are numbers: with a symbol the value depends on its sign, and
+The square of a symbol is positive, but where the value depends on the sign of the symbol itself,
 `IntegrateExact` throws `NotSupportedException`:
 
 ```csharp
-ExprParser.Parse("exp(-a*x^2)").IntegrateExact("x", double.NegativeInfinity, double.PositiveInfinity);
-// NotSupportedException: The integral of exp(-x^2 * a) from -inf to inf isn't found: it depends on the sign of a.
+ExprParser.Parse("exp(-a^2*x^2)").IntegrateExact("x", -inf, inf).Print();   // sqrt(π) / abs(a)
+ExprParser.Parse("exp(-a*x^2)").IntegrateExact("x", -inf, inf);
+// NotSupportedException: The integral of exp(-a * x^2) from -inf to inf isn't found: it depends on the sign of a.
 ```
 
 The values are written with Gamma at integers and halves and zeta at even numbers, which are

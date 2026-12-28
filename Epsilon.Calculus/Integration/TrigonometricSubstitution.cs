@@ -14,7 +14,10 @@ internal sealed partial class IntegrationTable
         var w = new Variable(FreshName(f));
         if (RadicalForm(f, w) is not var (r, q) || QuadraticIntegrals.Of(q, variable) is not { Vertex: var (p, h, k, pSign, kSign) })
             return null;
-        if (pSign < 0 && kSign >= 0 || kSign == 0)
+        // A root of a quadratic with p < 0 < k is nowhere real.
+        if (pSign < 0)
+            kSign ??= -1;
+        if (pSign is null || kSign is null or 0 || pSign < 0 && kSign > 0)
             return null;
 
         var a = new Variable(FreshName(f + w));
@@ -52,7 +55,8 @@ internal sealed partial class IntegrationTable
 
             Expr back = FromAngle(integral.Simplify(), a, sin.Substitute(sign.Name, s), cos.Substitute(sign.Name, s), angle.Substitute(sign.Name, s), hyperbolic: pSign > 0);
             Expr result = WithoutSquares(Shorter(WithoutRootPowers(WithoutSquares(back.Simplify(), sign.Name), w, q)), sign.Name);
-            return result.Substitute(w.Name, new Sqrt(q)).Simplify();
+            result = result.Substitute(w.Name, new Sqrt(q)).Simplify();
+            return radius.GetVariables().Count > 0 ? WithoutAbsSquares(result).Simplify() : result;
         }
     }
 
@@ -71,6 +75,12 @@ internal sealed partial class IntegrationTable
 
         return Shorter(integral.Substitute(t.Name, _x + new Sqrt(q) / scale).Simplify());
     }
+
+    private static Expr WithoutAbsSquares(Expr e) => e.MapChildren(WithoutAbsSquares) switch
+    {
+        Power { Base: Abs abs, Exponent: Constant { Value: { IsInteger: true, Numerator.IsEven: true } } n } => new Power(abs.Argument, n),
+        var other => other,
+    };
 
     // w^n for w = sqrt(q) and |n| > 1 as a power of q, times w for an odd n.
     private static Expr WithoutRootPowers(Expr e, Variable w, Expr q) => e switch

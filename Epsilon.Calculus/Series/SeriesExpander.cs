@@ -118,8 +118,9 @@ internal sealed class SeriesExpander(string variable, Expr point, Expr? logarith
         return Expand(n, precision + b).Times(inverse).Truncated(precision);
     }
 
-    // e = c t^v (1 + u): the u, of positive valuation.
-    private static Expansion Relative(Expansion e, Rational v) => e.Shifted(-v).Scaled(1 / e.Leading).Plus(-1);
+    // e = c t^v (1 + u): the u, of positive valuation, whether or not c/c simplifies to 1.
+    private static Expansion Relative(Expansion e, Rational v) =>
+        Expansion.Of(e.Terms.Skip(1).Select(term => KeyValuePair.Create(term.Key - v, 1 / e.Leading * term.Value)), e.Precision - v, e.RightSided);
 
     // b^k = c^k t^(v k) (1 + u)^k for b = c t^v (1 + u). Where t^v is raised to a power that
     // isn't an integer, the series holds only for t > 0, as sqrt(x^2) = x does, but where an odd

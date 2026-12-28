@@ -280,6 +280,15 @@ public class ExactIntegrationTests
     public void An_integral_without_an_antiderivative_or_a_rule_throws(string expr, string a, string b) =>
         Assert.Throws<NotSupportedException>(() => Improper(expr, a, b));
 
+    [Theory]
+    [InlineData("1/(x^2 + a^2)", "0", "inf", "π / (2abs(a))")]
+    [InlineData("1/(x^2 + a^2 + 1)", "-inf", "inf", "π / sqrt(a^2 + 1)")]
+    [InlineData("1/(x^2 + a^2)^(3/2)", "0", "inf", "1 / a^2")]
+    [InlineData("x*exp(-x^2/a^2)", "0", "inf", "a^2 / 2")]
+    [InlineData("exp(-a^2*x^2)", "-inf", "inf", "sqrt(π) / abs(a)")]
+    public void An_improper_integral_with_the_square_of_a_symbol(string expr, string a, string b, string integral) =>
+        Assert.Equal(integral, Improper(expr, a, b).Print());
+
     [Fact]
     public void A_classic_integral_with_a_symbol_depends_on_its_sign()
     {
@@ -335,8 +344,17 @@ public class ExactIntegrationTests
         Assert.Equal(integral, Integral(expr, a, b).Print());
 
     [Theory]
+    [InlineData("1/(x^2 + a^2)", "0", "1", "atan(1 / a) / a")]
+    [InlineData("1/(x^2 + a^2)^(3/2)", "0", "1", "1 / (a^2 * sqrt(a^2 + 1))")]
+    [InlineData("sqrt(x^2 + a^2)", "0", "1", "a^2 * asinh(1 / abs(a)) / 2 + sqrt(a^2 + 1) / 2")]
+    [InlineData("1/(a^2*cos(x)^2 + b^2*sin(x)^2)", "0", "pi", "π / (abs(a) * abs(b))")]
+    public void Quadratics_with_symbols(string expr, string a, string b, string integral) =>
+        Assert.Equal(integral, Integral(expr, a, b).Print());
+
+    [Theory]
     [InlineData("1/(x + c)", "0", "1", "c")]
     [InlineData("1/x", "1", "c", "c")]
+    [InlineData("1/(x^2 - a^2)", "0", "1", "a")]
     public void Where_the_antiderivative_is_undefined_depends_on_another_variable_throws(string expr, string a, string b, string symbol)
     {
         var e = Assert.Throws<NotSupportedException>(() => Integral(expr, a, b));

@@ -110,7 +110,7 @@ internal sealed class Gruntz(string variable)
         if (simplified is Constant constant)
             return constant.Value.Sign;
         if (simplified.GetVariables().Count > 0)
-            throw new UnknownSign(simplified);
+            return SymbolicSign.Of(simplified) ?? throw new UnknownSign(simplified);
         if (ComplexParts.HasImaginaryUnit(simplified))
             throw new NotSupportedException($"{simplified.Print()} isn't real.");
 
@@ -332,6 +332,7 @@ internal sealed class Gruntz(string variable)
             Coth => 1 + 2 / (new Exp(2 * u) - 1),
             Sech => 2 / (new Exp(u) + new Exp(-u)),
             Csch => 2 / (new Exp(u) - new Exp(-u)),
+            Asinh when AtInfinity(u).Kind == LimitKind.NegativeInfinity => -new Ln(new Sqrt(u * u + 1) - u),
             Asinh => new Ln(u + new Sqrt(u * u + 1)),
             Acosh => new Ln(u + new Sqrt(u * u - 1)),
             Atanh => new Ln((1 + u) / (1 - u)) / 2,

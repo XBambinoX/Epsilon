@@ -201,6 +201,9 @@ public class LimitTests
         Assert.Equal("2a", At("(x^2 - a^2)/(x - a)", "a"));
         Assert.Equal("inf", At("1/(x - a)", "a", LimitDirection.Right));
         Assert.Equal("0", At("x^n*exp(-x)", Inf));
+        Assert.Equal("-inf", At("-x/a^2", Inf));
+        Assert.Equal("inf", At("asinh(x/a^2)", Inf));
+        Assert.Equal("-ln(2)", At("asinh(x) + ln(-x)", double.NegativeInfinity));
         Assert.Equal("The limit of a * x as x -> inf depends on the sign of a.",
             Assert.Throws<NotSupportedException>(() => At("a*x", Inf)).Message);
     }

@@ -22,13 +22,16 @@ is updated with it. The expressions have
   formula is a nested radical that the simplifier doesn't denest, and it is in every
   coefficient: `1/(x^3 - x - 1)` gives about a thousand characters, `1/(x^4 + x + 1)` three
   thousand.
-- **Rational functions with symbols or irrational numbers in the denominator.** In
-  `1/(x^2 + a^2)` the sign of the quadratic depends on a symbol, and partial fractions need
-  rational coefficients, so `1/(x^3 + pi)` isn't integrated either. A quadratic with any numeric
-  coefficients, as in 1/(x^2 + pi), is in the table, and so is 1/(sqrt(2) + cos(x)). With
-  irrational coefficients Bioche's rules and t = tan(x/2) give long antiderivatives with nested
-  radicals that the simplifier doesn't denest: `1/(sqrt(2) + cos(x))^2` gives about 700
-  characters, and its limits at pi aren't found, so `IntegrateExact` over pi throws.
+- **Quadratics whose sign depends on a symbol**: `1/(x^2 + a)` is an arctangent for a > 0 and a
+  logarithm for a < 0, and isn't integrated. `1/(x^2 + a^2)` is.
+- **Rational functions with symbols or irrational numbers in other denominators.** Partial
+  fractions need rational coefficients, so `1/((x^2 + a^2)*(x + b))` and `1/(x^3 + pi)` aren't
+  integrated. A single quadratic, as in 1/(x^2 + pi), is in the table, and so is
+  1/(sqrt(2) + cos(x)). Irrational coefficients leave nested radicals that the simplifier doesn't
+  denest: the antiderivative of `1/(sqrt(2) + cos(x))^2` has sqrt(2sqrt(2) + 3) for sqrt(2) + 1.
+- **The arctangent of a tangent with symbols jumps**: `1/(a^2*cos(x)^2 + b^2*sin(x)^2)` gives
+  `atan(b * tan(x) / a) / (a * b)`, which jumps at pi/2. `IntegrateExact` takes the jump into
+  account.
 - **A divisor with a symbol in it is taken as other than 0**: `exp(a*x)` gives exp(a x) / a, which
   doesn't hold for a = 0. Only the power rule has a case for it, as in `x^n`, and only where the
   equation for the exponent is solved: `x^sin(n)` has none for sin(n) = -1.

@@ -173,7 +173,7 @@ internal sealed partial class IntegrationTable
         if (!alpha.IsZero)
             logarithms.Add((alpha / 2, g));
 
-        return gamma.IsZero ? 0 : gamma * g.Leading * QuadraticIntegrals.Of(g.ToExpr(_x), variable)!.Reciprocal();
+        return gamma.IsZero ? 0 : gamma * g.Leading * QuadraticIntegrals.Of(g.ToExpr(_x), variable)!.Reciprocal()!;
     }
 
     // c ln|g| for each c and g, with the logarithms of coefficients equal in size merged into one

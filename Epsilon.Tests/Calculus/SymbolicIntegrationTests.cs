@@ -291,6 +291,36 @@ public class SymbolicIntegrationTests
         }
     }
 
+    // Symbols are taken as other than 0, which makes a^2 positive.
+    [Theory]
+    [InlineData("1/(x^2 + a^2)", "atan(x / a) / a")]
+    [InlineData("1/(x^2 - a^2)", "ln(abs((x - a) / (a + x))) / (2a)")]
+    [InlineData("1/((x - a)*(x - b))", "ln(abs((x - a) / (x - b))) / (a - b)")]
+    [InlineData("1/(a^2*x^2 + b^2)", "atan(a * x / b) / (a * b)")]
+    [InlineData("1/(x^2 + a^2 + 1)", "atan(x / sqrt(a^2 + 1)) / sqrt(a^2 + 1)")]
+    [InlineData("1/(a*x^2 + a)", "atan(x) / a")]
+    [InlineData("1/(x^2 + a^2)^2", "(atan(x / a) / a + x / (a^2 + x^2)) / (2a^2)")]
+    [InlineData("x^2/(x^2 + a^2)^2", "atan(x / a) / (2a) - x / (2 * (a^2 + x^2))")]
+    [InlineData("x^3/(x^2 + a)^2", "a / (2 * (x^2 + a)) + ln(abs(x^2 + a)) / 2")]
+    [InlineData("1/sqrt(a^2 - x^2)", "asin(x / abs(a))")]
+    [InlineData("1/sqrt(x^2 + a^2)", "asinh(x / abs(a))")]
+    [InlineData("1/sqrt(x^2 + b*x + c)", "ln(abs(b / 2 + x + sqrt(b * x + x^2 + c)))")]
+    [InlineData("sqrt(a - x^2)", "a * asin(x / sqrt(a)) / 2 + x * sqrt(-x^2 + a) / 2")]
+    [InlineData("x^3/sqrt(x^2 + a^2)", "(x^2 / 3 - 2a^2 / 3) * sqrt(a^2 + x^2)")]
+    [InlineData("1/(x*sqrt(x^2 + a^2))", "ln(abs(x / (abs(a) + sqrt(a^2 + x^2)))) / abs(a)")]
+    [InlineData("1/(a + b*exp(x))", "ln(abs(b * exp(x) / (a + b * exp(x)))) / a")]
+    [InlineData("ln(x^2 + a^2)", "2a * atan(x / a) + x * ln(a^2 + x^2) - 2x")]
+    [InlineData("1/(a^2*cos(x)^2 + b^2*sin(x)^2)", "atan(b * tan(x) / a) / (a * b)")]
+    public void Quadratics_with_symbols_whose_sign_is_known(string integrand, string integral) =>
+        Assert.Equal(integral, Integral(integrand));
+
+    [Theory]
+    [InlineData("1/(x^2 - 2*a*x + a^2)", "-1 / (x - a)")]
+    [InlineData("1/(x^2 - 2*a*x + a^2)^(3/2)", "(a - x) / (2(a^2 - 2a * x + x^2)^(3/2))")]
+    [InlineData("x*sqrt(x^2 - 2*a*x + a^2)", "(a * (x - a) / 2 + (x - a)^2 / 3) * sqrt(a^2 - 2a * x + x^2)")]
+    [InlineData("x^2*sqrt(x^2 + 2*x + 1)", "((x + 1)^3 / 4 - 2(x + 1)^2 / 3 + (x + 1) / 2) * sqrt(x^2 + 2x + 1)")]
+    public void Perfect_squares(string integrand, string integral) => Assert.Equal(integral, Integral(integrand));
+
     [Fact]
     public void Without_a_name_the_only_variable()
     {
@@ -306,7 +336,7 @@ public class SymbolicIntegrationTests
     [InlineData("exp(x^2)")]
     [InlineData("1/(x^5 - x - 1)")]
     [InlineData("floor(x)^2")]
-    [InlineData("1/(x^2 + a^2)")]
+    [InlineData("1/(x^2 + a)")]
     [InlineData("sqrt(1 + x^3)")]
     [InlineData("exp(i*x^2)")]
     public void What_no_rule_fits_throws(string integrand) =>

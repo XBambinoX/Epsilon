@@ -36,7 +36,8 @@ public static class SymbolicIntegrationExtensions
         /// as 2^x 3^x; squares and reciprocals of the trigonometric and hyperbolic functions,
         /// sec u tan u and its kin, products of sin and cos;
         /// linear over linear; 1/q, 1/q^n, (a x + b)/q, sqrt(q), 1/sqrt(q) and (a x + b)/sqrt(q) for a
-        /// quadratic q with numeric coefficients; and (p + q cos u + r sin u)/(a + b cos u + c sin u)
+        /// quadratic q with numeric coefficients, or with symbols where its sign is known, as
+        /// x^2 + a^2; and (p + q cos u + r sin u)/(a + b cos u + c sin u)
         /// with numeric coefficients, continuous wherever the integrand is. A rational function with
         /// rational coefficients gets its rational part by Hermite's reduction, one fraction over the repeated
         /// factors of the denominator, and the rest by partial fractions over its linear and

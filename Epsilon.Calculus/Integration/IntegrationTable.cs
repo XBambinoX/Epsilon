@@ -71,6 +71,7 @@ internal sealed partial class IntegrationTable(string variable, int depth, int p
             _ => null,
         };
 
+        result ??= ByQuadratic(f);
         result ??= ExponentialProduct(f);
         result ??= PartialFractions(f, overRoots: false);
         result ??= BySubstitution(f);
@@ -374,9 +375,12 @@ internal sealed partial class IntegrationTable(string variable, int depth, int p
 
     // The coefficients of a polynomial in the variable, lowest degree first, as its derivatives
     // at 0 over k!; null for anything that isn't built as a polynomial.
-    private Expr[]? Coefficients(Expr polynomial)
+    private Expr[]? Coefficients(Expr polynomial) => Coefficients(polynomial, _x);
+
+    private static Expr[]? Coefficients(Expr polynomial, Variable x)
     {
-        if (!IsPolynomial(polynomial))
+        string variable = x.Name;
+        if (!IsPolynomial(polynomial, variable))
             return null;
 
         var coefficients = new List<Expr>();
@@ -395,12 +399,12 @@ internal sealed partial class IntegrationTable(string variable, int depth, int p
         return [.. coefficients];
     }
 
-    private bool IsPolynomial(Expr e) => !e.DependsOn(variable) || e switch
+    public static bool IsPolynomial(Expr e, string variable) => !e.DependsOn(variable) || e switch
     {
         Variable => true,
-        Add or Subtract or Multiply or Negate => e.Children.All(IsPolynomial),
-        Divide quotient => !quotient.Denominator.DependsOn(variable) && IsPolynomial(quotient.Numerator),
-        Power power => power.Exponent is Constant { Value: { IsInteger: true, Sign: >= 0 } } && IsPolynomial(power.Base),
+        Add or Subtract or Multiply or Negate => e.Children.All(child => IsPolynomial(child, variable)),
+        Divide quotient => !quotient.Denominator.DependsOn(variable) && IsPolynomial(quotient.Numerator, variable),
+        Power power => power.Exponent is Constant { Value: { IsInteger: true, Sign: >= 0 } } && IsPolynomial(power.Base, variable),
         _ => false,
     };
 

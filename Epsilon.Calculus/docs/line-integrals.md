@@ -99,11 +99,14 @@ swirl.Potential("x", "y");
 // InvalidOperationException: The field [-y, x] isn't a gradient: the derivative of -y by y isn't that of x by x.
 ```
 
-The potential holds where the field is defined around the curve. [-y, x]/(x^2 + y^2) has equal
-derivatives, but it isn't defined at 0, and around the unit circle its work is 2 pi, not 0:
+That takes a potential defined all along the curve. -atan(x / y) isn't for y = 0, and around the
+unit circle the work of its gradient is 2 pi, not 0:
 
 ```csharp
-Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]").LineIntegralExact(circle, "x", "y").Print();   // 2 * π
+var angular = Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]");
+
+angular.Potential("x", "y").Print();                     // -atan(x / y)
+angular.LineIntegralExact(circle, "x", "y").Print();     // 2 * π
 ```
 
 ## Numeric and exact
@@ -128,7 +131,6 @@ The numeric integral needs numbers: a curve or an integrand with another variabl
 | Integral | Why |
 |---|---|
 | `1` by arc length around an ellipse, exact | the length is an elliptic integral; `LineIntegral` gives the number |
-| the potential of `[-y/(x^2 + y^2), x/(x^2 + y^2)]` | 1/(x^2 + y^2) isn't integrated by x with y a symbol |
 | the potential of `[a*y, x]` | whether a is 1, which would make it a gradient, isn't decided |
 
 ## How it works

@@ -289,7 +289,7 @@ internal static class ClassicIntegrals
     {
         Expr simplified = c.Simplify();
         if (simplified.GetVariables().Count > 0)
-            throw new Gruntz.UnknownSign(simplified);
+            return SymbolicSign.Of(simplified) ?? throw new Gruntz.UnknownSign(simplified);
 
         double value = simplified.Evaluate();
         return double.IsFinite(value) ? Math.Sign(value) : throw new Gruntz.UnknownSign(simplified);

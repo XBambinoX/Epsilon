@@ -387,7 +387,9 @@ public class CalculusLineIntegralsDocTests
         Assert.Equal("The field [-y, x] isn't a gradient: the derivative of -y by y isn't that of x by x.",
             Assert.Throws<InvalidOperationException>(() => Vector<Expr>.Parse("[-y, x]").Potential("x", "y")).Message);
 
-        Assert.Equal("2 * π", Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]").LineIntegralExact(Circle, "x", "y").Print());
+        var angular = Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]");
+        Assert.Equal("-atan(x / y)", angular.Potential("x", "y").Print());
+        Assert.Equal("2 * π", angular.LineIntegralExact(Circle, "x", "y").Print());
     }
 
     [Fact]
@@ -402,11 +404,8 @@ public class CalculusLineIntegralsDocTests
     }
 
     [Fact]
-    public void What_isnt_found()
-    {
-        Assert.Throws<NotSupportedException>(() => Vector<Expr>.Parse("[-y/(x^2 + y^2), x/(x^2 + y^2)]").Potential("x", "y"));
+    public void What_isnt_found() =>
         Assert.Throws<NotSupportedException>(() => Vector<Expr>.Parse("[a*y, x]").Potential("x", "y"));
-    }
 }
 
 // Every example in Epsilon.Calculus/docs/hessians.md.
@@ -634,6 +633,14 @@ public class CalculusSymbolicIntegrationDocTests
         Assert.Equal(antiderivative, Integral(integrand));
 
     [Fact]
+    public void Quadratics_with_symbols()
+    {
+        Assert.Equal("atan(x / a) / a", Integral("1/(x^2 + a^2)"));
+        Assert.Equal("ln(abs((x - a) / (x - b))) / (a - b)", Integral("1/((x - a)*(x - b))"));
+        Assert.Equal("asin(x / abs(a))", Integral("1/sqrt(a^2 - x^2)"));
+    }
+
+    [Fact]
     public void Rational_functions()
     {
         Assert.Equal("ln(abs(x - 1)) / 3 + 2ln(abs(x + 2)) / 3", Integral("x/((x - 1)*(x + 2))"));
@@ -791,7 +798,7 @@ public class CalculusSymbolicIntegrationDocTests
 
     [Theory]
     [InlineData("1/(x^5 - x - 1)")]
-    [InlineData("1/(x^2 + a^2)")]
+    [InlineData("1/(x^2 + a)")]
     [InlineData("exp(x^2)")]
     [InlineData("x*tan(x)")]
     [InlineData("sqrt(1 + x^3)")]
@@ -805,8 +812,8 @@ public class CalculusSymbolicIntegrationDocTests
     [Fact]
     public void The_message_and_the_numeric_integral()
     {
-        Assert.Equal("No antiderivative of 1 / (a^2 + x^2) by x was found.",
-            Assert.Throws<NotSupportedException>(() => ExprParser.Parse("1/(x^2 + a^2)").Integrate("x")).Message);
+        Assert.Equal("No antiderivative of 1 / (x^2 + a) by x was found.",
+            Assert.Throws<NotSupportedException>(() => ExprParser.Parse("1/(x^2 + a)").Integrate("x")).Message);
         Shown.Equal(1.4626517459071819, ExprParser.Parse("exp(x^2)").Integrate(0, 1));
     }
 }
@@ -875,6 +882,7 @@ public class CalculusExactIntegrationDocTests
         Assert.Equal("-π^2 / 6", ExprParser.Parse("ln(x)/(1 - x)").IntegrateExact("x", 0, 1).Print());
         Assert.Equal("sqrt(π) / 2 + 1", ExprParser.Parse("exp(-x^2) + exp(-x)").IntegrateExact("x", 0, inf).Print());
 
+        Assert.Equal("sqrt(π) / abs(a)", ExprParser.Parse("exp(-a^2*x^2)").IntegrateExact("x", -inf, inf).Print());
         Assert.Equal("The integral of exp(-a * x^2) from -inf to inf isn't found: it depends on the sign of a.",
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse("exp(-a*x^2)").IntegrateExact("x", -inf, inf)).Message);
         Assert.Throws<NotSupportedException>(() => ExprParser.Parse("exp(-x^3)").IntegrateExact("x", 0, inf));
@@ -1189,7 +1197,7 @@ public class CalculusLimitationsDocTests
     public void Symbolic_integration()
     {
         foreach (string integrand in new[] { "sqrt(1 + x^3)", "1/sqrt(x^4 + 1)",
-            "1/(x^5 - x - 1)", "1/(x^2 + a^2)", "1/(x^3 + pi)" })
+            "1/(x^5 - x - 1)", "1/(x^2 + a)", "1/((x^2 + a^2)*(x + b))", "1/(x^3 + pi)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
 
         Assert.Contains("sign(x)", ExprParser.Parse("1/((x - pi)*sqrt(x^2 - 1))").Integrate("x").Print());
@@ -1217,9 +1225,11 @@ public class CalculusLimitationsDocTests
         Assert.Equal("sin(x) - i * cos(x)", ExprParser.Parse("exp(i*x)").Integrate("x").Print());
         foreach (string integrand in new[] { "atan(x + i)", "ln(x + i*x)", "sech(x + i)" })
             Assert.Throws<NotSupportedException>(() => ExprParser.Parse(integrand).Integrate("x"));
-        var root2 = ExprParser.Parse("1/(sqrt(2) + cos(x))^2");
-        Assert.InRange(root2.Integrate("x").Print().Length, 600, 800);
-        Assert.Throws<NotSupportedException>(() => root2.IntegrateExact("x", 0, 10));
+        Assert.Contains("sqrt(2sqrt(2) + 3)", ExprParser.Parse("1/(sqrt(2) + cos(x))^2").Integrate("x").Print());
+
+        var tangent = ExprParser.Parse("1/(a^2*cos(x)^2 + b^2*sin(x)^2)");
+        Assert.Equal("atan(b * tan(x) / a) / (a * b)", tangent.Integrate("x").Print());
+        Assert.Equal("π / (abs(a) * abs(b))", tangent.IntegrateExact("x", 0, Expr.PI).Print());
 
         Assert.Equal("(x^2 / 2 + x - abs(x - 1) * (x - 1) / 2) / 2", ExprParser.Parse("min(x, 1)").Integrate("x").Print());
         Assert.Equal("2atan(sqrt(2) * x) / sqrt(2) + 2x / (2x^2 + 1)", ExprParser.Parse("1/(x^2 + 1/2)^2").Integrate("x").Print());

@@ -124,6 +124,7 @@ public class LineIntegralTests
     [InlineData("[cos(x)*y, sin(x) + 2*y]", "x,y", "y^2 + y * sin(x)")]
     [InlineData("[exp(x)*sin(y), exp(x)*cos(y)]", "x,y", "exp(x) * sin(y)")]
     [InlineData("[a*y, a*x]", "x,y", "a * x * y")]
+    [InlineData("[-y/(x^2 + y^2), x/(x^2 + y^2)]", "x,y", "-atan(x / y)")]
     [InlineData("[x/sqrt(x^2 + y^2 + z^2), y/sqrt(x^2 + y^2 + z^2), z/sqrt(x^2 + y^2 + z^2)]", "x,y,z", "sqrt(x^2 + y^2 + z^2)")]
     public void Potentials(string field, string variables, string potential)
     {

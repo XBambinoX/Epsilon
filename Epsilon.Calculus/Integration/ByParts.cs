@@ -43,7 +43,7 @@ internal sealed partial class IntegrationTable
 
         Expr? u = factors.FirstOrDefault(factor => Raised(factor) is Ln { Argument: var a } && IsAlgebraic(a))
             ?? factors.FirstOrDefault(factor => Raised(factor) is (Asin or Acos or Atan or Asinh or Acosh or Atanh) and UnaryExpr { Argument: var a } && IsAlgebraic(a))
-            ?? factors.FirstOrDefault(factor => factor.DependsOn(variable) && IsPolynomial(factor));
+            ?? factors.FirstOrDefault(factor => factor.DependsOn(variable) && IsPolynomial(factor, variable));
         bool cyclic = u is null;
         if (cyclic)
         {
@@ -61,7 +61,7 @@ internal sealed partial class IntegrationTable
 
         int index = factors.FindIndex(factor => ReferenceEquals(factor, u));
         factors.RemoveAt(index);
-        if (factors.Count == 0 && IsPolynomial(u!))
+        if (factors.Count == 0 && IsPolynomial(u!, variable))
             return null;
 
         Expr dv = factors.Count == 0 ? 1 : factors.Aggregate((product, factor) => product * factor);

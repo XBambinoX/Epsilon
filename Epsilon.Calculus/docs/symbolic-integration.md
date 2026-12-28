@@ -81,6 +81,15 @@ integrates products of polynomials; a rational function of exp, sinh and cosh be
 t = exp(x); then it is integrated [by parts](#integration-by-parts); and last a product or a
 power of sines and cosines is written as a sum of them.
 
+A quadratic may have symbols too, where the sign that decides the form is known. Symbols are
+taken as other than 0, so a^2 is positive:
+
+```csharp
+ExprParser.Parse("1/(x^2 + a^2)").Integrate("x").Print();        // atan(x / a) / a
+ExprParser.Parse("1/((x - a)*(x - b))").Integrate("x").Print();  // ln(abs((x - a) / (x - b))) / (a - b)
+ExprParser.Parse("1/sqrt(a^2 - x^2)").Integrate("x").Print();    // asin(x / abs(a))
+```
+
 ## Rational functions
 
 A quotient of polynomials with rational coefficients is integrated by partial fractions: its
@@ -432,13 +441,13 @@ Some integrands need what isn't there yet, others have no antiderivative made of
 functions at all. Both throw:
 
 ```csharp
-ExprParser.Parse("1/(x^2 + a^2)").Integrate("x");
-// NotSupportedException: No antiderivative of 1 / (a^2 + x^2) by x was found.
+ExprParser.Parse("1/(x^2 + a)").Integrate("x");
+// NotSupportedException: No antiderivative of 1 / (x^2 + a) by x was found.
 ```
 
 | Integrand | Needs |
 |---|---|
-| `1/(x^2 + a^2)` | the sign of a quadratic with a symbol in it |
+| `1/(x^2 + a)` | the sign of a: an arctangent for a > 0, a logarithm for a < 0 |
 | `1/(x^5 - x - 1)` | the roots of a factor of degree 5, which radicals don't write |
 | `exp(x^2)`, `x*tan(x)` | nothing: they have no elementary antiderivative |
 | `sqrt(1 + x^3)`, `1/sqrt(x^4 + 1)` | nothing either: these square roots of a cubic and a quartic give elliptic integrals |
